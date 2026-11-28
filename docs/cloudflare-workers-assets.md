@@ -18,7 +18,7 @@ definy サーバーは 1 つの Cloudflare Worker (`definy`) で, 設定は [wra
     │
     └── Worker (worker/index.ts の default export)
           └── definy.handle-request (wasm/service.wasm) が全てのパスを決める
-                ├── /definy.v1.* (Connect-RPC), /mcp, /healthz, /virtual/wasm/* など
+                ├── /definy.v1.* (Connect-RPC。RunService は Worker では実行できないと返す. run-location.md), /mcp, /healthz, /virtual/wasm/* など
                 └── それ以外は serve_asset → env.ASSETS (無ければ 404)
 ```
 

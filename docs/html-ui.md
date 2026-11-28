@@ -52,7 +52,8 @@ definy.worker-step =
    (`~/.definy/account.json`) になり, そのアカウントだけが `main` にコミットできる ([branch.md](branch.md))
 2. `definy_commit_parts` でパーツを書く。コミットは公開サーバーと同じ型検査を通る
 3. `definy_push` で公開サーバーに送る
-4. デプロイは手元のサーバーの html-ui で `html-ui.deploy` のパーツのページから実行する (`definy_run_io`。`definy.cloudflare-api-token` のシークレットに値を入れておく)
+4. 手元のサーバーの html-ui の `html-ui.deploy` のページで「I/O を実行」する (MCP の `definy_run_io`。シークレットは手元のサーバーの値。
+   [run-location.md](run-location.md))
 
 注意:
 
@@ -291,8 +292,8 @@ React の UI にあって html-ui に無いもの (削除の時点。必要に�
   html-ui の実行は手元のサーバーでする (`definy_run_expression`, `definy_run_io`)
 - ブラウザでのアカウントの作成とログイン (鍵は localStorage)。html-ui は手元のサーバーの鍵で署名する (2026-11-08 の方針)
 - コマンドパレット (Cmd/Ctrl+P) とキーボードショートカット。html-ui はモジュールのページの検索 (`?q=`) がある
-- 設定のページ (接続元の IP バージョン, CORS の仲介)。サーバーの `HttpProxyService` (CORS の仲介) は React の UI だけが使っていたが,
-  definy のパーツ (`definy.http-proxy-send` など) なのでサーバーには残している
+- 設定のページ (接続元の IP バージョン, プログラムを実行する場所)。サーバーの `RunService` ([run-location.md](run-location.md)) は
+  React の UI だけが使っていたが, definy のパーツなのでサーバーには残している (CORS の仲介は #941 で消えた)
 
 ### GitHub を使わずに definy だけで完結させるのに足りないもの (2026-11-24)
 
