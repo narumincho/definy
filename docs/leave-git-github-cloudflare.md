@@ -60,18 +60,25 @@
 - 戻す手順を確かめる: 空のストアに Mac から `definy_push` して, fly と同じイベントがそろうこと
 - 残るリスク: Mac が止まっている間の分は無い。fly のボリュームのスナップショット (日次) も併せて使う (保持日数と料金はまだ確かめていない)
 
-#### 0 段目の進み具合 (2026-11-29)
+#### 0 段目の結果 (2026-11-29, 済)
 
 - html-ui の `fly-deploy` を main に取り込んだ (コミット `Ecq9unSj…`)。fly と公開サーバーの両方に push したので, fly にだけあった `0Ue3_1jy…` も公開サーバーに入った
 - バックアップのパーツを html-ui の main に足した (公開サーバーと fly に push 済み):
   - `html-ui.deploy-backup`: 手元の PC の `http://127.0.0.1:8790` のホストへ `definy.deploy-node-host` でデプロイする。
     `fetch` は `definy.handle-event-service` (`accept_accounts: []` なので読み取りだけ) と読み取り専用の html-ui, `scheduled` は fly からの `definy.mirror-pull` (300 イベント, 3000 個の中身)
-  - Cron は `7 */3 * * *` (3 時間ごと)。取り込みのたびに fly の Machine が起き, 約 7 分で suspend に戻るので, 毎分だと無料枠を食う。3 時間ごとなら 1 日に約 1 時間だけ起きる
   - `html-ui.backup-deploy-token` (シークレット), `html-ui.replace-backup-host`
-- ユーザーの Mac に `~/definy-backup/host.js` と `package.json` (`{"type": "module"}`) を置き, launchd (`~/Library/LaunchAgents/com.narumincho.definy-backup.plist`, RunAtLoad + KeepAlive) で
-  `node host.js --listen 127.0.0.1 --port 8790 --data-dir ~/.definy-backup` を動かす。launchd の登録は Claude Code の auto mode が断ったので, ユーザーがターミナルで入れる
-- fly のボリューム (`vol_vz8900ogoj2yq9qv`, 1GB) は自動スナップショットが有効 (`auto_backup_enabled: true`, 保持 5 日)。作成から約 8 時間の時点ではまだ 0 個
-- 戻す: 新しいストアの手元のサーバーから `definy_pull {"remote": "http://127.0.0.1:8790"}` で取り込み, 戻したい先 (新しい fly など) へ `definy_push` する
+- **ホストは常駐させない** (ユーザーの決定: 常に Mac で動かさなくてよく, Claude Code が作業のときに起動する)。動いている間だけ Cron `* * * * *` で毎分 fly から取り込む。
+  fly の Machine は取り込みのたびに起きるので, 動かしっぱなしにはしない
+- ユーザーの Mac: `~/definy-backup/host.js` (`definy.node-host-script`) と `package.json` (`{"type": "module"}`), データは `~/.definy-backup`。
+  同期は `~/definy-backup/sync.sh` (ホストが止まっていれば起動 → 取り込みが追いつくまで待つ → 起動したものは止める。終了コード 0 = 追いついた, 1 = 失敗か 900 秒の時間切れ, 2 = 取り込めないイベントが残る。
+  node は fnm の v26.13.0 の絶対パスで, 変えるときは環境変数 `DEFINY_NODE`)。sync.sh は Mac にだけあり, definy のパーツにはまだしていない
+- 最初の取り込み: Cron 1 回で 109 イベント (中身 1869 個) を 13.2 秒。RSS の最大は約 860MB, 落ち着いて約 130MB。2 回目の sync.sh は 26 秒
+- 戻す試し: 新しい DEFINY_HOME の手元のサーバーで `definy_pull {"remote": "http://127.0.0.1:8790"}` → 54 件 (残りは起動時の seed) を 6 秒で取り込み, fly・写し・戻したストアの 8 ブランチの最新のハッシュとコミット数が全て同じだった。
+  seed の無い本当に空のストアに戻す試しはまだ (2 段目の `host.js` の手元のサーバーでする)
+- fly のボリューム (`vol_vz8900ogoj2yq9qv`, 1GB) は自動スナップショットが有効 (`auto_backup_enabled: true`, 保持 5 日)。作成 (2026-11-29 01:56Z) から約 9 時間の時点ではまだ 0 個
+- 戻す手順: 新しいストアの手元のサーバーから `definy_pull {"remote": "http://127.0.0.1:8790"}` (先に sync.sh で写しのホストを動かす) → 戻したい先 (新しい fly など) へ `definy_push`
+- 残る穴: 写しは sync.sh を動かした時点まで。fly にだけ push してから sync.sh までの間のイベントは, push した側のストアと fly にしかない。
+  Claude のクラウドのストアは消えるので, クラウドから fly に push したら公開サーバーにも push するか, 作業の終わりに Mac で sync.sh を動かす
 
 ### 1. 公開サーバーを fly にする (Cloudflare の公開サーバーから離れる)
 
