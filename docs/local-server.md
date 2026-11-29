@@ -127,9 +127,12 @@ React の UI の実行パネルはブラウザで `wasi.io` のプログラム (
 
 ## 公開サーバーとの同期 (`definy_pull` / `definy_push`)
 
-どちらも引数は `{"remote": "https://definy.narumincho.com"}` (省略時はこれ, 末尾の `/` は除く)。
+どちらも引数は `{"remote": "https://definy-html-narumincho.fly.dev"}` (省略時はこれ, 末尾の `/` は除く)。
+2026-11-29 に既定を definy.narumincho.com (Cloudflare) から fly.io の公開サーバーに変えた ([leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 1)。
 相手の EventService の RPC を能力 `http_fetch` で呼ぶ ([service.md](service.md))。
 
+- `definy_pull` は自分のアカウント (MCP のアカウント) を持つサーバーでだけ動く (2026-11-29)。アカウントの無い公開サーバー (fly) で動くと,
+  誰でも好きなサーバーから誰のイベントでも取り込ませられ, fly の `accept_accounts` を素通りできてしまうため
 - `definy_pull` (`definy.mcp-pull`): 相手の全てのイベント (`GetEvents` を 500 件ずつ) のうち, このサーバーに無いものを
   古い順に `definy.mirror-submit` で入れる。`missing_content` なら相手の `GetContent` で中身を読み,
   このサーバーの `UploadContent` に入れてからもう一度渡す
@@ -142,7 +145,7 @@ React の UI の実行パネルはブラウザで `wasi.io` のプログラム (
 - seed バンドルのイベント (2019-01-31T04:36:01Z からの 1 秒以内. [system-account.md](system-account.md)) は
   どちらでも同期しない (`definy.sync-is-seed-event`)。サーバーはそれぞれ自分の seed を入れるので, 版の違う seed の
   `main` のコミットを取り込むと「親が最新のコミットでない」と断られる
-- 結果は `Pulled 7 of 8 events (https://definy.narumincho.com)` と, 失敗したイベントごとの `- <種類> <ハッシュ>: <理由>` の行。
+- 結果は `Pulled 7 of 8 events (https://definy-html-narumincho.fly.dev)` と, 失敗したイベントごとの `- <種類> <ハッシュ>: <理由>` の行。
   1 つでも失敗すれば `isError`。失敗しても残りのイベントは続ける
 - どちらに無いかはイベントのハッシュで比べる (全てのイベントを読むので, イベントが増えたら差分の RPC が要る)
 - JSON の応答は definy の `definy.parse-json` で読む。数は整数だけ読める (`timeMs` などの RPC の応答は整数だけ)
