@@ -112,6 +112,9 @@ fly logs                                                # ホストのログ
 fly ssh console -C "cat /data/host/deploy-token"        # デプロイのトークン (手元の PC のシークレットに入れる)
 ```
 
+`fly ssh console` は止まっている (suspend) Machine を起こさず, 「It may be unhealthy or not have been deployed yet」で失敗する。先に公開 URL にアクセスして起こす
+(`curl -s -o /dev/null https://definy-html-narumincho.fly.dev/ && fly ssh console ...`)。
+
 ### 3. 手元の PC から html-ui をデプロイ
 
 ラズパイの手順 5 ([raspberry-pi.md](raspberry-pi.md)) と同じ。パーツの名前と URL だけ変える:
@@ -139,6 +142,10 @@ html-ui.deploy-fly : @wasi.io
 html-ui.replace-fly-host : @wasi.io
   = @definy.replace-node-host(url: "https://definy-html-narumincho.fly.dev", api_token: @html-ui.fly-deploy-token)
 ```
+
+この 3 つは 2026-11-29 に html-ui の main に入れ, 公開サーバーに push した。トークンは手元の html-ui の `html-ui.fly-deploy-token` のページの
+**「シークレットの値」** の欄に入れる (手元のサーバーの `secrets.json` に入る)。上にある「このブラウザのシークレットの値」は `localStorage` に入るだけで, `definy_run_io` では使われない。
+実行は `html-ui.deploy-fly` のページか, MCP の `definy_run_io {"expression": "@html-ui.deploy-fly", "project": "html-ui"}`。
 
 **最初の取り込みの間は Machine を起こしておく**。空のストアが追いつくまで Cron 8 回 (約 8 分) かかり, その間にリクエストが無いと suspend して止まる
 (止まっても次に起きたときに続きから取り込むので, 壊れはしない)。早く済ませたいときは, 追いつくまで別の端末で
@@ -172,8 +179,7 @@ html-ui.replace-fly-host : @wasi.io
 
 まだ試していないこと:
 
-- 実際の fly の Machine での suspend からの再開の時間と, 再開後の最初のページの速さ
-- 1GB で取り込みの最中にメモリが足りるか (コンテナでは最大約 690MB)
+- html-ui をデプロイした状態での, suspend からの再開の時間と, 再開後の最初のページの速さ (ホストだけのときは下の 0.67 秒)
 - 動いている時間が 1 か月でどれくらいになるか (料金)
 
 ## 実際にデプロイして確かめたこと (2026-11-29, `definy-html-narumincho`, flyctl v0.5.19)
@@ -183,7 +189,13 @@ html-ui.replace-fly-host : @wasi.io
 - 最初の起動 (ボリュームの初期化と `host.mjs` の取得を含む) は, Machine の起動から約 4 秒でホストが待ち受けを始めた
 - `/` は 503 (Nothing is deployed yet), `/__definy/status` はトークン無しで 401
 - 最後のリクエストから約 7 分で suspend になった (プロキシのログは `autosuspending machine`)。次のリクエストで再び動き, 同じ 503 を返した
-  (再開の最初のリクエストの時間はまだ測っていない)
+- suspend からの最初の応答は 0.67 秒 (手元から TLS も込み, 1 回だけ測った。ホストは何もデプロイしていない 503 の応答)
+- `html-ui.deploy-fly` は約 2.4 秒 (`get_parts` 1118 個, `PUT /__definy/deploy` 565KB) で終わった
+- デプロイの直後, 最初の Cron が動くまでの間は `/` が 500 (`no such table: events`) を返す。Cron が表を作ると 200 になる
+- 空のストアが追いつくまで約 8 分半 (98 件。起こしておいた)。ページは起動中で 0.04〜0.11 秒
+- 取り込みは毎回 4 件を失敗として報告する。3 件は署名の検証を試すための誤りのイベント ([html-ui.md](html-ui.md))。
+  残りの `create_account` (`K6K9xb2bzRmY0OTsFOWCbFXlgzmnb0HA8ORo4A-ipk4`, `content must be a value of core.event-content`) は手元の `definy_pull` でも断られる (理由は下の「取り込みで毎回断られる 4 つのイベント」)
+- ホストのメモリは, 取り込みの最中の最大 (VmHWM) が約 352MB, 落ち着くと約 183〜244MB (1GB のうち)。ストアは約 32MB
 - デプロイの前に `<アプリ名>.fly.dev` を引くと「存在しない」が数分キャッシュされ, デプロイの直後は手元から引けなかった (1.1.1.1 では引けた)
 - `fly auth login` は対話できない端末では URL を出して, ブラウザで承認されるまで (15 分以内) 待つ。動かしたままにしておく
 
@@ -264,4 +276,4 @@ definy_push {"remote": "https://definy-html-narumincho.fly.dev"}
 
 1. html-ui の `deploy-fly` を上の `definy.handle-event-service` の形にして実行し直す (手元のサーバーとデプロイのトークンが要る)。そのあと手元から fly へ push して確かめる
 2. fly のストアのバックアップ (Litestream で R2)
-3. 手順 3 のあとのメモリ・再開の時間・料金の数字をこの文書に書く
+3. 実際の料金の数字をこの文書に書く (1 か月動かしてから)。html-ui をデプロイした状態での suspend からの再開の時間も測る
