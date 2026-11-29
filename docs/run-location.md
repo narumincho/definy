@@ -88,8 +88,37 @@ HTML の UI (手元のサーバーが配る html-ui) と AI のクライアン�
   2026-11 に React の UI を削除した ([html-ui.md](html-ui.md)「React の UI を削除した」)。今は `RunService` を呼ぶ UI は無い
 - ブラウザで動かすとき, Cloudflare の API のように CORS を許可しない相手には届かない (仲介は無い)。
   そういうプログラム (`html-ui.deploy` など) は手元のサーバーの html-ui か MCP の `definy_run_io` で動かす
-- html-ui (definy のストア) の「I/O を実行」は MCP の `definy_run_io` (サーバー)。html-ui でブラウザで動かす方法はまだ無い
-  (ブラウザでコンパイルし, 値の読み書きをする JavaScript の土台が要る)
+- html-ui (definy のストア) は下の「html 版」
+
+## html 版 (html-ui) でのブラウザ実行 (2026-11-28)
+
+ユーザーの決定 (決定カード「公開の html 版でも」): 管理者でない人も公開の html 版 (definy-html) でプログラムを動かせるよう,
+html-ui にブラウザで動かす仕組みを足した。正本は definy のストアの html-ui (GitHub には無い)。
+
+wasi.io のパーツのページ (`/p/<project>/<branch>/<module.name>`) には, 読むだけの公開版でも手元の編集できる版でも
+「このブラウザで実行」が出る (`html-ui.part-browser-run`)。手元の編集できる版にはその下に「このサーバーで実行」
+(`html-ui.part-io-tools`, MCP の `definy_run_io`. 管理者だけ) も出る。
+
+1. ブラウザが `GET /run-parts?project=&branch=&part=` (`html-ui.run-parts`) を読む。応答は
+   `{"expression": "<@part の式の CBOR>", "parts": [{"id", "cbor"}]}` (どちらも Base64)。パーツは `definy_run_io` と同じ集め方で,
+   ブランチのパーツのうち式から参照 (quote の中も) をたどって届くもの (`html-ui.local-closure`) と, それが参照する外のパーツ
+   (`definy.collect-evaluation-parts`)。型検査はしない。全てのブランチのパーツを送ると sample で 427 個 1.4MB, 0.4 秒だったので
+   届くものだけにした (12 個 10KB, 0.03 秒. 手元の Node.js)
+2. 公開の definy サーバーの stage1 (`https://definy.narumincho.com/virtual/wasm/stage1`, `core.compile-to-wasm` をコンパイルしたもの.
+   CORS は `*`) で式をコンパイルする。渡すパーツは `collectReferencedParts` と同じ (型パーツの宣言の先はたどらない)。
+   公開版は写し (seed を持たない) なので stage1 を自分では配れない。手元のサーバーで言語を変えているときは stage1 が合わないことがある。
+   `/virtual/wasm/stage1` は CAS の名前付きのキー `stage1` で, seed バンドル (`scripts/generate_seed_bundle.ts` の `STAGE1_CONTENT_KEY`) が
+   今の `wasm/stage1.wasm` を入れる。seed を入れ替えるたびに `INSERT OR REPLACE` で上書きされる
+3. 返った `definy.io` の木を `src/io_runner.ts` と同じ規則 (all / race / sleep / 合図) で動かす。`outgoing_request` はこのブラウザの `fetch`
+   (CORS の制約を受ける), `get_parts` は 1 のパーツで答える。それ以外の I/O は止まる
+
+- JavaScript は文字列のパーツ `html-ui.browser-run-script` で, ページの `<script>` に入れる。値の読み書き (Wasm GC の
+  `string_from_memory` など) と CBOR の読み方は `src/stage1_compiler.ts` / `src/cbor.ts` と同じものを JavaScript で書き直した
+- シークレットはこのブラウザの localStorage (`definy.secrets`, React の UI と同じ形 `{id: {label, value, allowedUrlPrefixes, updatedAt}}`)。
+  シークレットリテラルのパーツのページに「このブラウザのシークレットの値」のフォームを出す。送ってよい宛先は値を入れたときのパーツの式から取る
+- 確かめたこと (手元の html-ui と Chromium, stage1 は `wasm/stage1.wasm` を返すようにした): `sample.io-all-race` が動く。
+  `definy.cloudflare-api-token` のページで値を入れ, `sample.deploy-hello-worker` (quote したハンドラを `get_parts` で読んでコンパイル) が
+  Cloudflare の API の偽物 (CORS を許可) に `Authorization: Bearer <値>` で 4 つのリクエストを送って done まで動いた
 
 ## テスト
 
@@ -99,3 +128,14 @@ HTML の UI (手元のサーバーが配る html-ui) と AI のクライアン�
   Cloudflare (実行の能力なし) の違い, `HttpProxyService/Fetch` が 404 になったこと
 - `cli/serve.test.ts`: 手元のサーバーで `definy_compile_expression` したプログラムを `RunService/RunIo` で動かす (自分の鍵のアカウントは管理者,
   他のアカウントは断られる)
+
+### 公開の stage1 が古かった (2026-11-29)
+
+definy-html をデプロイし直して公開版で試したら, 「このブラウザで実行」が `x.string_from_memory is not a function` で止まった。
+公開の `/virtual/wasm/stage1` (85KB) は Wasm GC に移る前の古い stage1 で, export が `evaluate, main, memory, table, alloc` だけだった。
+seed バンドルが CAS の `stage1` キーを入れなくなった後も (docs/build-artifacts.md), 古い値が D1 に残っていた。
+手元で確かめたときは stage1 を `wasm/stage1.wasm` に差し替えていたので気づかなかった。
+
+seed バンドルに `stage1` キー (今の `wasm/stage1.wasm`) を戻した。seed の指紋が変わるので, デプロイ後の最初のリクエストで
+D1 の古い値が上書きされる (手元で古い値を入れて `npm run serve` し直し, `/virtual/wasm/stage1` が `wasm/stage1.wasm` と同じになるのを確かめた)。
+テストは `src/seed_bundle.test.ts`
