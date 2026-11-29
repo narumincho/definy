@@ -2,13 +2,16 @@
  * Node.js 版のホスト `definy.node-host-script` (docs/raspberry-pi.md) のテスト.
  * seed の文字列を host.mjs に書いて別のプロセスで動かし, 手元の definy サーバーの `definy_run_io` から
  * `definy.deploy-node-host` で HTTP でデプロイし, `definy.replace-node-host` で置き換えられること.
- * `definy.handle-event-service` でデプロイしたホストが, 決めたアカウントの署名済みイベントを `definy_push` で受け付けること (docs/fly-io.md)
+ * `definy.handle-event-service` でデプロイしたホストが, 決めたアカウントの署名済みイベントを `definy_push` で受け付けること (docs/fly-io.md).
+ * data-dir に `account.json` があると, その鍵で署名する手元の definy サーバーになり, localhost の安全を確かめること (docs/local-server.md)
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { generateAccountCredentials } from "../src/auth.ts";
 import { loadSeedModule } from "../src/seed_parts.ts";
 import { startLocalServer, type LocalServer } from "./serve.ts";
 
@@ -45,6 +48,22 @@ async function startHost(
     );
   });
   return { origin, child };
+}
+
+/** fetch では変えられない Host ヘッダーを付けて GET し, ステータスを返す */
+function getWithHost(origin: string, host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest(
+      origin + "/",
+      { headers: { Host: host } },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      },
+    );
+    request.once("error", reject);
+    request.end();
+  });
 }
 
 /** 手元のサーバーの MCP のツールを呼び, 最初のテキストを返す */
@@ -290,6 +309,134 @@ describe("Node.js 版のホスト (definy.node-host-script)", () => {
     } finally {
       await owner.close();
       await other.close();
+      host.child.kill();
+    }
+  }, 300_000);
+  it("data-dir に account.json があると, その鍵で署名する手元のサーバーになり, localhost の安全を確かめる", async () => {
+    const hostPath = join(workDir, "local-host.mjs");
+    const hostData = join(workDir, "local-host-data");
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(hostData, { recursive: true });
+    const account = await generateAccountCredentials("local-host");
+    await writeFile(
+      join(hostData, "account.json"),
+      JSON.stringify({
+        accountName: account.accountName,
+        secretKeyBase64: account.secretKeyBase64,
+      }),
+      { mode: 0o600 },
+    );
+    await writeFile(hostPath, await seedString("node-host-script"));
+
+    // 鍵を持つホストは 127.0.0.1 の外では待ち受けない
+    const refused = spawn(
+      process.execPath,
+      [hostPath, "--port", "0", "--listen", "0.0.0.0", "--data-dir", hostData],
+      { stdio: "ignore" },
+    );
+    expect(
+      await new Promise<number | null>((resolve) =>
+        refused.once("exit", resolve),
+      ),
+    ).toBe(1);
+
+    const host = await startHost(hostPath, hostData);
+    const deployerData = join(workDir, "deployer-data");
+    await writeHostTokenSecret(deployerData, hostData, host.origin);
+    const deployer = await startLocalServer({
+      dataDir: deployerData,
+      port: 0,
+    });
+    try {
+      expect(
+        await callTool(deployer, "definy_run_io", {
+          project: "definy",
+          expression: `@definy.deploy-node-host(
+  url: ${JSON.stringify(host.origin)},
+  api_token: secret("node-host-test-token", "test", [${JSON.stringify(host.origin + "/")}]),
+  cron: "0 0 1 1 *",
+  handler: quote({
+    fetch: fn(request$0) =>
+      @definy.handle-request(request: $0),
+    scheduled: fn(time_ms$1) =>
+      #done<@definy.service-io>(#respond({status: 200, headers: [], body: #text<@definy.http-body>("")}))
+  })
+)`,
+        }),
+      ).toContain("done: デプロイしました");
+
+      const token = (
+        await readFile(join(hostData, "mcp-token"), "utf8")
+      ).trim();
+      const mcp = async (name: string, args: unknown, bearer = token) =>
+        await fetch(host.origin + "/mcp", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+            Authorization: `Bearer ${bearer}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name, arguments: args },
+          }),
+        });
+      const text = async (name: string, args: unknown) =>
+        (
+          (await (await mcp(name, args)).json()) as {
+            readonly result: {
+              readonly content: ReadonlyArray<{ readonly text: string }>;
+            };
+          }
+        ).result.content[0]!.text;
+
+      // /mcp はトークンが要る. Host と Origin は 127.0.0.1 と localhost だけ
+      expect((await mcp("definy_whoami", {}, "wrong")).status).toBe(401);
+      expect(await getWithHost(host.origin, "evil.example")).toBe(403);
+      expect(
+        (
+          await fetch(host.origin + "/healthz", {
+            headers: { Origin: "http://evil.example" },
+          })
+        ).status,
+      ).toBe(403);
+      const health = await fetch(host.origin + "/healthz");
+      expect(await health.json()).toMatchObject({ storage: "node-sqlite" });
+
+      // ブラウザの外からの書き込み (Origin もトークンも無い) は断る
+      const branches = (headers: Record<string, string>) =>
+        fetch(host.origin + "/definy.v1.EventService/GetProjectBranches", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: "{}",
+        });
+      expect((await branches({})).status).toBe(403);
+      expect((await branches({ Origin: host.origin })).status).toBe(200);
+
+      // account.json の鍵で署名してコミットし (アカウントの作成も入れて 3 つのイベント), 式も実行できる
+      // (このホストは写しではなく core を持たないので, core を使わないパーツにする)
+      expect(await text("definy_whoami", {})).toContain(account.accountId);
+      await text("definy_create_project", { project: "mine" });
+      expect(
+        await text("definy_commit_parts", {
+          project: "mine",
+          branch: "main",
+          changes: [{ part: "mine.answer", type: "Number", expression: "42" }],
+        }),
+      ).toContain("Committed 1 part changes");
+      expect(
+        await text("definy_run_expression", {
+          project: "mine",
+          expression: "@mine.answer",
+        }),
+      ).toBe("42");
+      expect(await text("definy_push", { remote: deployer.origin })).toBe(
+        `Pushed 3 of 3 events (${deployer.origin})`,
+      );
+    } finally {
+      await deployer.close();
       host.child.kill();
     }
   }, 300_000);

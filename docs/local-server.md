@@ -163,6 +163,44 @@ React の UI の実行パネルはブラウザで `wasi.io` のプログラム (
 - `/mcp` は `Authorization: Bearer <token>` が要る。トークンは `<data-dir>/mcp-token` (パーミッション 600) に置き,
   再起動しても同じものを使う (MCP クライアントの設定を書き換えなくてよい)。消すと次の起動で作り直す
 
+## `host.js` で手元のサーバーを動かす (2026-11-30, 段階 2 の 1)
+
+[leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 2 の最初。TS の `npm run serve` の代わりに,
+definy のパーツ `definy.node-host-script` (`host.js`) を手元の definy サーバーにする途中。
+
+- `host.js` の data-dir に `account.json` (`{"accountName", "secretKeyBase64"}`, `definy serve` と同じ形) を置くと, その鍵で署名する。
+  土台の JS (`definy.cloudflare-service-runtime-script`) は env の `DEFINY_MCP_ACCOUNT_SECRET_KEY` / `DEFINY_MCP_ACCOUNT_NAME` があれば
+  `read_mcp_account` / `sign_mcp_account` に答える (Worker の secret と同じ名前)。`host.js` は `account.json` からそれを入れ,
+  そのアカウントを管理者 (`DEFINY_ADMIN_ACCOUNT_IDS`) にし, 式の実行 (`DEFINY_RUN_EXPRESSIONS=1`) も許す。`account.json` が無ければ (fly など) 今までどおり
+- 鍵を持つので, `account.json` があると `127.0.0.1` / `localhost` / `::1` 以外では起動しない。リクエストは上の「安全」と同じに確かめる:
+  Host と Origin, `/mcp` の `Authorization: Bearer <data-dir/mcp-token>`。HTML の UI も同じポートなので, `GET` と `HEAD` 以外は
+  Origin かトークンが要る (ブラウザは書き込みに必ず Origin を付ける)。`/__definy/` (デプロイ) はこれまでどおり `deploy-token`
+- `/healthz` の `storage` は `node-sqlite` になった (土台の JS は env の `DEFINY_STORAGE_NAME` を使う)。`runtime` は `definy.handle-request` に
+  `cloudflare-workers` と書いてあるので変わらない
+- 中身は html-ui の `html-ui.deploy-local` (`http://127.0.0.1:8789` に, 編集できる html-ui と `/mcp` などをデプロイする。
+  振り分けは `html-ui.local-handle`, トークンはシークレット `html-ui.local-deploy-token`)
+
+使い方 (今は最初のデプロイに TS のサーバーの `definy_run_io` が要る。`host.js` の `run_wasi_io` は段階 2 の次):
+
+```sh
+mkdir -p ~/.definy-local && cp "$DEFINY_HOME/account.json" ~/.definy-local/   # 鍵を写す (パーミッション 600 のまま)
+node host.js --port 8789 --data-dir ~/.definy-local                         # 初回に deploy-token と mcp-token を作る
+# TS のサーバーの HTML の UI のシークレットのページで html-ui.local-deploy-token に ~/.definy-local/deploy-token を入れ,
+# MCP の definy_run_io で @html-ui.deploy-local (project html-ui) を動かす
+# 新しいストアは空 (seed を持たない) なので, host.js の /mcp の definy_pull で fly から取ってくる
+```
+
+2026-11-30 にクラウドで試した: 新しい鍵で `definy_whoami`, fly からの `definy_pull` (118 件, 40 秒), `definy_create_project`,
+`definy_commit_parts`, `definy_run_expression`, 編集できる html-ui のページ, TS のサーバーへの `definy_push` が動き,
+トークン無しの `/mcp` は 401, 違う Host・Origin と Origin の無い POST は 403 になった (`cli/node_host.test.ts` にもある)。
+
+注意:
+
+- html-ui はデプロイしたときに wasm にしたものが動く。TS のサーバーの `--ui-port` と違い, ストアの html-ui を直しても
+  デプロイし直すまで変わらない
+- TS のサーバーと同じ data-dir は使わない (TS のサーバーのストアは seed から始め, `host.js` の写しは空から始めるので中身の作りが違う)。
+  鍵 (`account.json`) だけ写す
+
 ## 知見
 
 - definy プロジェクト (パーツが約 1000) のブランチを作ると, 署名した `SignedEvent` が数百 KB になる。
