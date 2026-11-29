@@ -1,6 +1,7 @@
 # fly.io で html 版を動かす設定 (docs/fly-io.md)。
 # Docker のイメージは作らず, 公式の node:26-slim をそのまま使う。
-# 最初の起動のときだけ, 公開サーバーの /mcp から definy.node-host-script (host.mjs) を取ってきてボリュームに置く。
+# 最初の起動のときだけ, 公開サーバー (fly) の /mcp から definy.node-host-script (host.mjs) を取ってきてボリュームに置く。
+# このアプリ自身の空のボリュームに戻すときは自分の /mcp がまだ無いので, host.mjs もボリュームに置いておく (docs/fly-io.md「空の fly に戻すとき」)。
 # そのあとのデプロイ (PUT /__definy/deploy) とホストの置き換え (PUT /__definy/host) は HTTP でするので, fly deploy は最初の 1 回だけ。
 
 app = "definy-html-narumincho"   # 自分のアプリ名に変える
@@ -12,7 +13,7 @@ kill_timeout = 30
   image = "node:26-slim"
 
 [env]
-  DEFINY_HOST_SOURCE = "https://definy.narumincho.com/mcp"
+  DEFINY_HOST_SOURCE = "https://definy-html-narumincho.fly.dev/mcp"
   # host.mjs を definy の /mcp の definy_get_part から取ってくる
   DEFINY_FETCH_HOST = '''
 const response = await fetch(process.env.DEFINY_HOST_SOURCE, {

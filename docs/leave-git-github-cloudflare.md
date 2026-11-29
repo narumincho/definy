@@ -95,8 +95,10 @@
 - html-ui の main に `html-ui.fly-handle` / `html-ui.fly-scheduled` / `html-ui.public-server-url` / `html-ui.stage1-wasm-base64` (`/stage1.wasm`) を足し,
   `html-ui.deploy-fly` をそれを使う形にした (コミット `l94l1jJa…`, fly に push 済み。公開サーバーには push しない)。詳しくは [fly-io.md](fly-io.md)「公開サーバーにした」
 - ビルトインの definy: `definy_pull` / `definy_push` の既定の相手を fly にし, 自分のアカウントの無いサーバーでは `definy_pull` を断る (このブランチの PR)
-- fly へのデプロイ (`html-ui.deploy-fly`) は Mac の Claude Code の auto mode が止めたので, ユーザーの確認待ち
-- fly の `/mcp` は, 上の `definy_pull` の変更を fly にデプロイしてから配る。`fly.toml` の `host.mjs` の取得元もそのとき fly にする
+- fly へのデプロイはユーザーの確認のあと 2026-11-29 に済んだ: `2026-11-29T12-39-17-459Z-64599d` (公開サーバー化), `2026-11-29T15-24-30-693Z-1bf257` (`/mcp` を足した)。
+  html-ui の main は `QS5noHHI…`。`/`, `/stage1.wasm`, `/p/html-ui/main`, `/healthz`, `/mcp` (25 ツール), Cron (mirror-pull なし) が動くこと,
+  `/mcp` の `definy_pull` が断られることを確かめた。`fly.toml` の `host.mjs` の取得元を fly にした。**1 段目はここまでで済み**
+- 初めのリクエストはデプロイの直後で 16〜20 秒かかる (wasm の読み込み)。`/virtual/wasm/stage1` は fly では 404 (seed が無いため。`/stage1.wasm` を使う)
 - 空の fly に `definy_push` で戻すことはできない (古いコミットが今の型検査を通らない)。戻すのはストアのファイル (`store.sqlite`) を写す
 
 ### 2. 手元のサーバーを `host.js` にする (TS の `npm run serve` から離れる)
@@ -126,7 +128,7 @@
 - definy.narumincho.com (Worker, D1 `definy-db`, `*-definy` のルート) と definy-html (Worker, D1) を消す。消す前に D1 を書き出して取っておく
 - `definy.deploy-to-cloudflare-workers` など Cloudflare 向けのパーツを消すか残すかを決める
 - 紹介スライド (`/about/`, React) は html-ui の `/about` に置き換えるか, やめる
-- DNS (narumincho.com) は Cloudflare のまま残す。definy.narumincho.com の名前を fly に向け直すかは 1 段目で決める
+- DNS (narumincho.com) は Cloudflare のまま残す。definy.narumincho.com の名前を fly に向け直すかはここで決める (1 段目では fly.dev の名前のまま)
 - GitHub のリポジトリはアーカイブ (読み取り専用) にして README で fly を案内する。消すと git の履歴 (TS と docs の経緯) も消える
 
 ## どの段でも残るリスク

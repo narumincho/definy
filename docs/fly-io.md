@@ -283,8 +283,10 @@ definy_push {"remote": "https://definy-html-narumincho.fly.dev"}
 
 決めたこと:
 
-- **`/mcp` はまだ配らない**。今の `definy_pull` は誰でも呼べ, 好きなサーバーから誰のイベントでも fly のストアに取り込ませられる (`accept_accounts` を素通りする)。
-  アカウントの無いサーバーでは `definy_pull` を断る変更 (ビルトインの definy) が fly にデプロイされてから配る。それまで `fly.toml` の `host.mjs` の取得元は definy.narumincho.com の `/mcp` のまま
+- `/mcp` も配る (`definy.handle-request` に渡す)。ただしアカウントの無いサーバーでは `definy_pull` を断る (ビルトインの definy の変更, PR #949)。
+  断らないと, 誰でも好きなサーバーから誰のイベントでも fly のストアに取り込ませられる (`accept_accounts` を素通りする)。
+  2026-11-29 に fly で `definy_pull` を呼び「This server has no account of its own, so definy_pull is off…」が返ることを確かめた。
+  `fly.toml` の `host.mjs` の取得元もこの `/mcp` にした
 - ブラウザ実行の stage1 は, html-ui の `/stage1.wasm` (パーツ `html-ui.stage1-wasm-base64`, リポジトリの `wasm/stage1.wasm` の写し) にした。
   fly は seed を持たない写しから始まったので, CAS のキー `stage1` (`/virtual/wasm/stage1`) が無い。**コンパイラを変えたら `html-ui.stage1-wasm-base64` も直す**
 - html-ui のホームの pull/push の相手は `html-ui.public-server-url` (fly)。手元のサーバーの `definy_pull` / `definy_push` の既定も fly にした
@@ -294,9 +296,10 @@ definy_push {"remote": "https://definy-html-narumincho.fly.dev"}
 
 空のホストに手元から `definy_push` すると, 古い html-ui のコミットが型検査の `part_not_found` で断られ, 後のコミットも「親が最新でない」で全て断られる
 (2026-11-29 に手元のホストで試した。`SubmitEvent` は今の規則と型で確かめるので, 昔の seed のパーツを使うコミットが通らない)。
-戻すときはストアのファイルを写す: Mac の写し (`~/.definy-backup/store.sqlite`) か fly のボリュームのスナップショット (`fly volumes create --snapshot-id`) を新しいボリュームの `/data/host/store.sqlite` に置いてからデプロイする
+戻すときはストアのファイルを写す: Mac の写し (`~/.definy-backup/store.sqlite`) か fly のボリュームのスナップショット (`fly volumes create --snapshot-id`) を新しいボリュームの `/data/host/store.sqlite` に置いてからデプロイする。
+スナップショットでなく Mac の写しから戻すときは `/data/host.mjs` も置く (`~/definy-backup/host.js` を写す)。`fly.toml` の取得元はこのアプリ自身の `/mcp` なので, 空のボリュームでは取ってこられない
 
 ## 残り
 
-1. アカウントの無いサーバーで `definy_pull` を断る変更を fly にデプロイし, `/mcp` も配る。`fly.toml` の `host.mjs` の取得元を fly にする
+1. `/healthz` が fly でも `runtime: cloudflare-workers` / `storage: cloudflare-d1` と出る (土台の JS が Cloudflare 用の名前のまま)。段階 2 で土台の JS を直すときに一緒に直す
 2. 実際の料金の数字をこの文書に書く (1 か月動かしてから)。html-ui をデプロイした状態での suspend からの再開の時間も測る
