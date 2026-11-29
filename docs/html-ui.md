@@ -304,6 +304,11 @@ definy の型検査 (約 260 ミリ秒)。パーツが増えればまた上限�
 測り方: `worker/service_io.ts` の `runServiceIoLoop` の要求ごとに `performance.now()` と `process.memoryUsage()` を出し,
 手元のストアの写しに同じ署名済みイベントを `SubmitEvent` で送る (D1 のキャッシュが温かい状態)。`node --cpu-prof` の自己時間でも確かめた。
 
+## プログラムの実行 (2026-11-28)
+
+wasi.io のパーツのページで「このブラウザで実行」(公開版でも) と「このサーバーで実行」(手元の編集できる版だけ, 管理者だけ) ができる。
+仕組みは [run-location.md](run-location.md) の「html 版でのブラウザ実行」。
+
 ## 速さ (2026-11-07, クラウドのコンテナの Node.js, コンパイルした Wasm)
 
 | ページ                            | CPU の時間       | 公開サーバーへの通信 |
