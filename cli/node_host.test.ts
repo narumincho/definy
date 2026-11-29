@@ -3,7 +3,8 @@
  * seed の文字列を host.mjs に書いて別のプロセスで動かし, 手元の definy サーバーの `definy_run_io` から
  * `definy.deploy-node-host` で HTTP でデプロイし, `definy.replace-node-host` で置き換えられること.
  * `definy.handle-event-service` でデプロイしたホストが, 決めたアカウントの署名済みイベントを `definy_push` で受け付けること (docs/fly-io.md).
- * data-dir に `account.json` があると, その鍵で署名する手元の definy サーバーになり, localhost の安全を確かめること (docs/local-server.md)
+ * data-dir に `account.json` があると, その鍵で署名する手元の definy サーバーになり, localhost の安全を確かめ,
+ * `secrets.json` のシークレットで I/O をするプログラム (`definy_run_io`) を動かせること (docs/local-server.md)
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { request as httpRequest } from "node:http";
@@ -435,6 +436,60 @@ describe("Node.js 版のホスト (definy.node-host-script)", () => {
       expect(await text("definy_push", { remote: deployer.origin })).toBe(
         `Pushed 3 of 3 events (${deployer.origin})`,
       );
+
+      // I/O をするプログラム (run_wasi_io) も動かす. シークレットは data-dir/secrets.json の値を送る直前に入れる.
+      // ここでは自分のデプロイのトークンで自分自身にデプロイし直す (TS のサーバーが要らない).
+      // このホストのストアは空から始まるので, deploy-node-host などを使うために definy を pull しておく
+      expect(await text("definy_pull", { remote: deployer.origin })).toMatch(
+        /^Pulled \d+ of \d+ events/,
+      );
+      const deployToken = (
+        await readFile(join(hostData, "deploy-token"), "utf8")
+      ).trim();
+      await writeFile(
+        join(hostData, "secrets.json"),
+        JSON.stringify({
+          "self-deploy": {
+            label: "self",
+            value: deployToken,
+            allowedUrlPrefixes: [host.origin + "/"],
+            updatedMs: 0,
+          },
+        }),
+        { mode: 0o600 },
+      );
+      const selfDeploy = (url: string) => `@definy.deploy-node-host(
+  url: ${JSON.stringify(url)},
+  api_token: secret("self-deploy", "self", [${JSON.stringify(host.origin + "/")}]),
+  cron: "0 0 1 1 *",
+  handler: quote({
+    fetch: fn(request$0) =>
+      match @core.equal(left: $0.path, right: "/hello") {
+        true =>
+          #done<@definy.service-io>(#respond({status: 200, headers: [], body: #text<@definy.http-body>("deployed by itself")})),
+        false =>
+          @definy.handle-request(request: $0)
+      },
+    scheduled: fn(time_ms$1) =>
+      #done<@definy.service-io>(#respond({status: 200, headers: [], body: #text<@definy.http-body>("")}))
+  })
+)`;
+      expect(
+        await text("definy_run_io", {
+          project: "definy",
+          expression: selfDeploy(host.origin),
+        }),
+      ).toContain("done: デプロイしました");
+      expect(await (await fetch(host.origin + "/hello")).text()).toBe(
+        "deployed by itself",
+      );
+      // 送ってよい宛先でなければシークレットを入れずに止める
+      expect(
+        await text("definy_run_io", {
+          project: "definy",
+          expression: selfDeploy(deployer.origin),
+        }),
+      ).toContain("シークレット「self」は");
     } finally {
       await deployer.close();
       host.child.kill();
