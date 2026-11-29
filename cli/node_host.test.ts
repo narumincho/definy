@@ -505,7 +505,10 @@ describe("Node.js 版のホスト (definy.node-host-script)", () => {
       accountName: "publisher",
     });
     try {
-      // リリースを作る: 土台の JS, コンパイルした app.wasm, cron を host-release の main にコミットする
+      // リリースを作る: 土台の JS, コンパイルした app.wasm, cron, host.js を host-release の main にコミットする.
+      // リリースの host.js は今のものと違うので, 起動した host.js は自分を置き換えて起動し直す
+      const releaseHostScript =
+        (await seedString("node-host-script")) + "\n// the next host\n";
       await callTool(publisher, "definy_create_project", {
         project: "host-release",
       });
@@ -540,9 +543,14 @@ describe("Node.js 版のホスト (definy.node-host-script)", () => {
               type: "String",
               expression: JSON.stringify("0 0 1 1 *"),
             },
+            {
+              part: "host-release.host-script",
+              type: "String",
+              expression: JSON.stringify(releaseHostScript),
+            },
           ],
         }),
-      ).toContain("Committed 3 part changes");
+      ).toContain("Committed 4 part changes");
 
       const hostPath = join(workDir, "release-host.mjs");
       await writeFile(hostPath, await seedString("node-host-script"));
@@ -589,11 +597,16 @@ describe("Node.js 版のホスト (definy.node-host-script)", () => {
         expect(
           await (await fetch(trusted.host.origin + "/healthz")).json(),
         ).toMatchObject({ status: "ok", storage: "node-sqlite" });
+        expect(await readFile(hostPath, "utf8")).toBe(releaseHostScript);
+        expect(
+          await readFile(join(workDir, "release-host.prev.mjs"), "utf8"),
+        ).toBe(await seedString("node-host-script"));
       } finally {
         trusted.host.child.kill();
       }
 
       // 別のアカウントの署名なら入れない
+      await writeFile(hostPath, await seedString("node-host-script"));
       const other = await generateAccountCredentials("other");
       const untrusted = await startWithRelease(
         "release-untrusted",
