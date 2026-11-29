@@ -272,8 +272,31 @@ definy_push {"remote": "https://definy-html-narumincho.fly.dev"}
   中身のタグが古い形の `CreateAccount` (今は `#create_account`) なので `content must be a value of core.event-content` で断られる (2026-11-29 に CBOR を読んで確かめた)。
   公開サーバーには形を確かめる前に入ったもので, 読めないまま残っている
 
+## 公開サーバーにした (2026-11-29)
+
+[leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 1。fly のホストを definy の公開サーバーにし, definy.narumincho.com (Cloudflare) からの取り込みをやめた。
+`html-ui.deploy-fly` の handler は 2 つのパーツにした:
+
+- `html-ui.fly-handle`: `/definy.v1.EventService/*` は `definy.handle-event-service` (accept_accounts は opus5.5),
+  `/healthz`・ほかの RPC (`RunService/*`)・`/virtual/wasm/` は `definy.handle-request`, それ以外は読み取り専用の html-ui
+- `html-ui.fly-scheduled`: 表を作る (`definy.ensure-seeded`) とコミットのキャッシュを温める (`definy.warm-commit-cache`) だけ。`mirror-pull` はしない
+
+決めたこと:
+
+- **`/mcp` はまだ配らない**。今の `definy_pull` は誰でも呼べ, 好きなサーバーから誰のイベントでも fly のストアに取り込ませられる (`accept_accounts` を素通りする)。
+  アカウントの無いサーバーでは `definy_pull` を断る変更 (ビルトインの definy) が fly にデプロイされてから配る。それまで `fly.toml` の `host.mjs` の取得元は definy.narumincho.com の `/mcp` のまま
+- ブラウザ実行の stage1 は, html-ui の `/stage1.wasm` (パーツ `html-ui.stage1-wasm-base64`, リポジトリの `wasm/stage1.wasm` の写し) にした。
+  fly は seed を持たない写しから始まったので, CAS のキー `stage1` (`/virtual/wasm/stage1`) が無い。**コンパイラを変えたら `html-ui.stage1-wasm-base64` も直す**
+- html-ui のホームの pull/push の相手は `html-ui.public-server-url` (fly)。手元のサーバーの `definy_pull` / `definy_push` の既定も fly にした
+- 公開サーバー (definy.narumincho.com) と Cloudflare の definy-html はその時点の内容で止まる (段階 5 で消す)。fly から Cloudflare へは送らない
+
+### 空の fly に戻すとき
+
+空のホストに手元から `definy_push` すると, 古い html-ui のコミットが型検査の `part_not_found` で断られ, 後のコミットも「親が最新でない」で全て断られる
+(2026-11-29 に手元のホストで試した。`SubmitEvent` は今の規則と型で確かめるので, 昔の seed のパーツを使うコミットが通らない)。
+戻すときはストアのファイルを写す: Mac の写し (`~/.definy-backup/store.sqlite`) か fly のボリュームのスナップショット (`fly volumes create --snapshot-id`) を新しいボリュームの `/data/host/store.sqlite` に置いてからデプロイする
+
 ## 残り
 
-1. html-ui の `deploy-fly` を上の `definy.handle-event-service` の形にして実行し直す (手元のサーバーとデプロイのトークンが要る)。そのあと手元から fly へ push して確かめる
-2. fly のストアのバックアップ (Litestream で R2)
-3. 実際の料金の数字をこの文書に書く (1 か月動かしてから)。html-ui をデプロイした状態での suspend からの再開の時間も測る
+1. アカウントの無いサーバーで `definy_pull` を断る変更を fly にデプロイし, `/mcp` も配る。`fly.toml` の `host.mjs` の取得元を fly にする
+2. 実際の料金の数字をこの文書に書く (1 か月動かしてから)。html-ui をデプロイした状態での suspend からの再開の時間も測る

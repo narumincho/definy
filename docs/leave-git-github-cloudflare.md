@@ -89,6 +89,16 @@
   超えた分は自動で請求される (上限は無い)。Cloudflare のキャッシュも無くなる。`robots.txt`, 応答のキャッシュ, 512MB で足りるかの測定, 使用量の確認を一緒にする
 - 残るリスク: Machine 1 台・ボリューム 1 つなので, 壊れると直すまで止まる (データは 0 段目の写しから戻す)
 
+#### 1 段目の進み具合 (2026-11-29)
+
+- 2026-11-29 ユーザー: クローラー対策 (`robots.txt` など) は要らない (そんなに来ない)。公開の名前は当面 `definy-html-narumincho.fly.dev` のまま
+- html-ui の main に `html-ui.fly-handle` / `html-ui.fly-scheduled` / `html-ui.public-server-url` / `html-ui.stage1-wasm-base64` (`/stage1.wasm`) を足し,
+  `html-ui.deploy-fly` をそれを使う形にした (コミット `l94l1jJa…`, fly に push 済み。公開サーバーには push しない)。詳しくは [fly-io.md](fly-io.md)「公開サーバーにした」
+- ビルトインの definy: `definy_pull` / `definy_push` の既定の相手を fly にし, 自分のアカウントの無いサーバーでは `definy_pull` を断る (このブランチの PR)
+- fly へのデプロイ (`html-ui.deploy-fly`) は Mac の Claude Code の auto mode が止めたので, ユーザーの確認待ち
+- fly の `/mcp` は, 上の `definy_pull` の変更を fly にデプロイしてから配る。`fly.toml` の `host.mjs` の取得元もそのとき fly にする
+- 空の fly に `definy_push` で戻すことはできない (古いコミットが今の型検査を通らない)。戻すのはストアのファイル (`store.sqlite`) を写す
+
 ### 2. 手元のサーバーを `host.js` にする (TS の `npm run serve` から離れる)
 
 - `definy.cloudflare-service-runtime-script` (土台の JS) に, 今 `worker/service_io.ts` が渡している能力を足す: 手元の鍵での署名, `run_wasi_io`, シークレット,
