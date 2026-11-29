@@ -177,10 +177,16 @@ definy のパーツ `definy.node-host-script` (`host.js`) を手元の definy �
   Origin かトークンが要る (ブラウザは書き込みに必ず Origin を付ける)。`/__definy/` (デプロイ) はこれまでどおり `deploy-token`
 - `/healthz` の `storage` は `node-sqlite` になった (土台の JS は env の `DEFINY_STORAGE_NAME` を使う)。`runtime` は `definy.handle-request` に
   `cloudflare-workers` と書いてあるので変わらない
+- I/O をするプログラム (`run_wasi_io`, MCP の `definy_run_io`, html-ui の実行) も動かす (2026-11-30, 段階 2 の 2)。
+  土台の JS に `src/wasi_io.ts` と同じ処理 (`outgoing_request` と `get_parts`, パーツの CBOR の読み方も同じ) を入れ,
+  `all` / `race` / `sleep` などはサーバーの処理と同じ `runIo` で動かす。env に `LOCAL_IO` があるホストだけ動かし, 無ければ
+  「Running I/O programs is disabled on this server」(fly など)。シークレットは `data-dir/secrets.json` (`definy serve` と同じ形,
+  パーミッション 600)。`host.js` が `LOCAL_IO` (`readSecrets` は値を返さない, `getSecret`, `writeSecret`) で渡し, 値は送る直前に入れる。
+  html-ui のシークレットのページ (`/api/secret`) で入れられる
 - 中身は html-ui の `html-ui.deploy-local` (`http://127.0.0.1:8789` に, 編集できる html-ui と `/mcp` などをデプロイする。
   振り分けは `html-ui.local-handle`, トークンはシークレット `html-ui.local-deploy-token`)
 
-使い方 (今は最初のデプロイに TS のサーバーの `definy_run_io` が要る。`host.js` の `run_wasi_io` は段階 2 の次):
+使い方 (最初のデプロイだけは, まだ何も動いていないので TS のサーバーの `definy_run_io` から。あとは `host.js` の `/mcp` から自分自身にデプロイし直せる):
 
 ```sh
 mkdir -p ~/.definy-local && cp "$DEFINY_HOME/account.json" ~/.definy-local/   # 鍵を写す (パーミッション 600 のまま)
@@ -188,13 +194,20 @@ node host.js --port 8789 --data-dir ~/.definy-local                         # �
 # TS のサーバーの HTML の UI のシークレットのページで html-ui.local-deploy-token に ~/.definy-local/deploy-token を入れ,
 # MCP の definy_run_io で @html-ui.deploy-local (project html-ui) を動かす
 # 新しいストアは空 (seed を持たない) なので, host.js の /mcp の definy_pull で fly から取ってくる
+# そのあと host.js の HTML の UI (http://127.0.0.1:8789/p/html-ui/main/html-ui.local-deploy-token) でトークンを入れれば,
+# host.js の /mcp の definy_run_io で @html-ui.deploy-local を動かして自分自身をデプロイし直せる
 ```
 
 2026-11-30 にクラウドで試した: 新しい鍵で `definy_whoami`, fly からの `definy_pull` (118 件, 40 秒), `definy_create_project`,
 `definy_commit_parts`, `definy_run_expression`, 編集できる html-ui のページ, TS のサーバーへの `definy_push` が動き,
 トークン無しの `/mcp` は 401, 違う Host・Origin と Origin の無い POST は 403 になった (`cli/node_host.test.ts` にもある)。
 
+2026-11-30 (段階 2 の 2): クラウドで `host.js` の HTML の UI からシークレットを入れ (Origin の無い `/api/secret` は 403),
+`host.js` の `/mcp` の `definy_run_io` で自分自身にデプロイし直せた (TS のサーバーを通らない)。`cli/node_host.test.ts` にもある。
+
 注意:
+
+- ほかのサーバーから手元の `host.js` に `definy_push` はできない (Origin もトークンも無い書き込みは断る)。手元に入れるのは `host.js` の `definy_pull` で
 
 - html-ui はデプロイしたときに wasm にしたものが動く。TS のサーバーの `--ui-port` と違い, ストアの html-ui を直しても
   デプロイし直すまで変わらない

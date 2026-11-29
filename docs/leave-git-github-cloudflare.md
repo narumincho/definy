@@ -118,6 +118,8 @@
 
 - (1) 済: `account.json` があれば `host.js` がその鍵で署名し, localhost の安全を確かめる。html-ui に `html-ui.deploy-local`。
   詳しくは [local-server.md](local-server.md)「`host.js` で手元のサーバーを動かす」
+- (2) 済: `host.js` が I/O をするプログラム (`run_wasi_io`) を動かし, シークレット (`secrets.json`) を読み書きする。
+  最初の 1 回のあとは, `host.js` が自分自身にデプロイし直せる (TS のサーバーが要らない)
 
 ### 3. 検証とビルドを definy に (TS のテストと CI から離れる)
 
