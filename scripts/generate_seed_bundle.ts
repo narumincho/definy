@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { base64ToBytes } from "../src/base64.ts";
+import { base64ToBytes, bytesToBase64 } from "../src/base64.ts";
 import { sha256EventHashId } from "../src/sha256.ts";
 import {
   createSeedInvalidSignatureSamples,
@@ -103,12 +103,24 @@ export async function generateSeedBundle(): Promise<SeedBundle> {
     }
   }
 
+  // CAS の名前付きのキー `stage1` に今の stage1 を置く. `GET /virtual/wasm/stage1` で配り, html 版のブラウザ実行が
+  // 式をコンパイルするのに使う (docs/run-location.md). seed を入れ替えるたびに上書きされるので, サーバーの言語とそろう
+  contents.push({
+    contentHash: STAGE1_CONTENT_KEY,
+    contentBytes: bytesToBase64(
+      new Uint8Array(await readFile(resolve("wasm/stage1.wasm"))),
+    ),
+  });
+
   return {
     fingerprint: await seedBundleFingerprint({ events, contents }),
     events,
     contents,
   };
 }
+
+/** stage1 (`core.compile-to-wasm` をコンパイルした Wasm) を置く CAS のキー (`/virtual/wasm/stage1`) */
+export const STAGE1_CONTENT_KEY = "stage1";
 
 /** 生成した seed バンドルを書き出すファイル (コミットしない. 静的アセット `/__definy_seed_bundle.json` として配信する) */
 export const SEED_BUNDLE_PATH = "public/__definy_seed_bundle.json";

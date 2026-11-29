@@ -7,6 +7,7 @@ Worker (definy の `definy.serve-virtual-wasm`. 読むのは `definy.store-read-
   `Cache-Control: public, max-age=31536000, immutable` を付ける. 名前付きのキーは更新されうるので
   `max-age=0, must-revalidate`
 - 見つからなければ `404`
+- `stage1` は seed バンドルが入れる今の `wasm/stage1.wasm` (html 版のブラウザ実行が使う. [run-location.md](run-location.md))
 - SSR より先に Worker が処理するパス (`definy.is-worker-first-path`) に入っている
 
 ## 経緯

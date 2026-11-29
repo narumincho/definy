@@ -18,3 +18,6 @@ seed やコンパイラから作れるものはコミットせず、`npm run dev
 - Worker: 使わない (以前は `DeployService` のために `?module` でバンドルに入れていた。デプロイはブラウザで動かすようにした, [cloudflare-workers.md](cloudflare-workers.md))
 
 以前は `public/stage1.wasm` (コピー)、`seeds/seed_bundle.json` と `public/__definy_seed_bundle.json` (同じ内容の 2 つ)、seed バンドルの CAS の `stage1` キー (base64) と、同じものを何重にもコミットしていた。
+
+- seed バンドルの CAS の `stage1` キーは 2026-11-29 に戻した (コミットはしない。`npm run build:seeds` が `wasm/stage1.wasm` から入れる)。
+  `GET /virtual/wasm/stage1` で配り, html 版のブラウザ実行が式をコンパイルするのに使う ([run-location.md](run-location.md))

@@ -108,7 +108,9 @@ wasi.io のパーツのページ (`/p/<project>/<branch>/<module.name>`) には,
    届くものだけにした (12 個 10KB, 0.03 秒. 手元の Node.js)
 2. 公開の definy サーバーの stage1 (`https://definy.narumincho.com/virtual/wasm/stage1`, `core.compile-to-wasm` をコンパイルしたもの.
    CORS は `*`) で式をコンパイルする。渡すパーツは `collectReferencedParts` と同じ (型パーツの宣言の先はたどらない)。
-   公開版は写し (seed を持たない) なので stage1 を自分では配れない。手元のサーバーで言語を変えているときは stage1 が合わないことがある
+   公開版は写し (seed を持たない) なので stage1 を自分では配れない。手元のサーバーで言語を変えているときは stage1 が合わないことがある。
+   `/virtual/wasm/stage1` は CAS の名前付きのキー `stage1` で, seed バンドル (`scripts/generate_seed_bundle.ts` の `STAGE1_CONTENT_KEY`) が
+   今の `wasm/stage1.wasm` を入れる。seed を入れ替えるたびに `INSERT OR REPLACE` で上書きされる
 3. 返った `definy.io` の木を `src/io_runner.ts` と同じ規則 (all / race / sleep / 合図) で動かす。`outgoing_request` はこのブラウザの `fetch`
    (CORS の制約を受ける), `get_parts` は 1 のパーツで答える。それ以外の I/O は止まる
 
@@ -129,3 +131,14 @@ wasi.io のパーツのページ (`/p/<project>/<branch>/<module.name>`) には,
 - `cli/serve.test.ts`: 手元のサーバーで `definy_compile_expression` したプログラムを `RunService/RunIo` で動かす (自分の鍵のアカウントは管理者,
   他のアカウントは断られる)
 - `src/run_expression.test.ts`: `runOnServer` を渡すとブラウザでは HTTP を送らずサーバーに送ること, `collectServerRunParts`
+
+### 公開の stage1 が古かった (2026-11-29)
+
+definy-html をデプロイし直して公開版で試したら, 「このブラウザで実行」が `x.string_from_memory is not a function` で止まった。
+公開の `/virtual/wasm/stage1` (85KB) は Wasm GC に移る前の古い stage1 で, export が `evaluate, main, memory, table, alloc` だけだった。
+seed バンドルが CAS の `stage1` キーを入れなくなった後も (docs/build-artifacts.md), 古い値が D1 に残っていた。
+手元で確かめたときは stage1 を `wasm/stage1.wasm` に差し替えていたので気づかなかった。
+
+seed バンドルに `stage1` キー (今の `wasm/stage1.wasm`) を戻した。seed の指紋が変わるので, デプロイ後の最初のリクエストで
+D1 の古い値が上書きされる (手元で古い値を入れて `npm run serve` し直し, `/virtual/wasm/stage1` が `wasm/stage1.wasm` と同じになるのを確かめた)。
+テストは `src/seed_bundle.test.ts`
