@@ -3,7 +3,7 @@
 # 最初の起動のときだけ, 公開サーバーの /mcp から definy.node-host-script (host.mjs) を取ってきてボリュームに置く。
 # そのあとのデプロイ (PUT /__definy/deploy) とホストの置き換え (PUT /__definy/host) は HTTP でするので, fly deploy は最初の 1 回だけ。
 
-app = "definy-html"          # 自分のアプリ名に変える
+app = "definy-html-narumincho"   # 自分のアプリ名に変える
 primary_region = "nrt"       # 東京
 kill_signal = "SIGTERM"
 kill_timeout = 30
