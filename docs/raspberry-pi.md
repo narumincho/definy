@@ -72,7 +72,7 @@ Node.js 26 の組み込み (`node:http`, `node:sqlite`, `node:module` の `regis
 - 1 つのプロセスなので, 土台の JS のメモリのキャッシュ (読んだコミットなど) がリクエストをまたいで効く
 - 写しは seed バンドルを持たず, seed のイベントも公開サーバーから取り込む (`definy-html` と同じ)。なので **ラズパイと公開サーバーの seed の版をそろえる必要は無い**
 - 毎回の取り込みは「Mirrored 0 of 4」のように status 400 で出る。seed にある署名の誤ったイベント 3 つ (`src/invalid_signature_samples.ts`) と,
-  公開サーバーにある読めない古い `create_account` (`K6K9xb2b…`) の分で, 気にしなくてよい
+  公開サーバーにある読めない古い `create_account` (`K6K9xb2b…`. 中身のタグが古い `CreateAccount`. [fly-io.md](fly-io.md)) の分で, 気にしなくてよい
 
 ## 調べたこと
 
@@ -235,6 +235,8 @@ html-ui.replace-pi-host : @wasi.io
 
 ### ラズパイが署名済みのイベントを直接受け付ける
 
+**2026-11-29: `definy.handle-event-service` で実装した** ([fly-io.md](fly-io.md) の「署名済みのイベントを直接受け付ける」)。ラズパイでも同じ handler で使える。以下は元の案。
+
 今のラズパイは公開サーバーの写しなので, 編集は公開サーバー (Workers) を通る。handler の `fetch` を html-ui と `definy.handle-rpc` の
 組み合わせにして `/definy.v1.EventService/*` (`SubmitEvent`, `UploadContent`, `GetEvents` など) も受け付ければ, 手元から
 `definy_push {"remote": "https://html.narumincho.com"}` で直接送れ, ラズパイが公開サーバーの代わりになる (Cloudflare は Tunnel だけ)。
@@ -304,7 +306,7 @@ dbs:
 ## 残り
 
 1. 実機 (Pi 4 / Pi 5) で Wasm GC が動くこと, 速さ, メモリを測ってこの文書に書く
-2. ラズパイが署名済みのイベントを直接受け付ける (上の「これからの案」)
+2. ラズパイが署名済みのイベントを直接受け付ける (上の「これからの案」。2026-11-29 に `definy.handle-event-service` で済)
 3. 取り込みの間イベントループが止まる。気になれば `worker_threads` に分ける
 4. ホストの新しい版が起動後に壊れたとき自動で `host.prev.mjs` に戻す (今は `--self-test` だけ)
 

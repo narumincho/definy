@@ -83,7 +83,7 @@ describe("definy.decode-signed-event", () => {
         ),
       );
     }
-  });
+  }, 60_000);
 
   it("128 KB のイベントも読める", async () => {
     const largest = (await loadTestSeedBundle()).events

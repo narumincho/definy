@@ -314,6 +314,12 @@ GitHub が要るのは次のところ:
    `html-ui.deploy` (`definy.deploy-service-worker`) が Workers の独自ドメインも設定する必要がある。今は `definy.narumincho.com` は公開サーバー
    (GitHub からデプロイ) で, `/` は案内, `/about/` は紹介スライド (React。2026-11-24 にユーザーが残すと決めた)
 
+### HTML の木で組み立てる (2026-11-29)
+
+HTML は文字列をつないで作らず, 汎用の `html` プロジェクト ([html.md](html.md)) の `html.node` の木で組み立て,
+`html.document-to-string` で文字列にする。テキストと属性値のエスケープは `html.to-string` が必ずするので, 部品はエスケープしない
+(`html-ui.escape` は消した)。部品の型と書き換えの記録は [html.md](html.md)「html-ui を木で組み立てる形にした」。
+
 ### 新しいストアに html-ui を pull できなかった (2026-11-10)
 
 公開サーバーの html-ui の `main` の古いコミットは, 今の seed の型検査を通らない (`definy.handle-request` などの型が変わった)。

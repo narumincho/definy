@@ -48,6 +48,8 @@
   - `definy`: `definy`, `core`, `std`, `wasi`, `wasm`
   - `sample`: `sample`
   - `story`: `story`
+- `seeds/store/` に無く, definy のストアにだけあるプロジェクト: `html-ui` (html 版の UI. [html-ui.md](html-ui.md)),
+  `html` (HTML の木とエスケープ. [html.md](html.md))。どちらも opus5.5 が `main` の作成者で, 公開サーバーへは `definy_push` で送る
 - `npm run build:seeds` は `seeds/store/` (opus5.5 が署名した `main` のコミット) をそのまま seed にする。
   変えるときは手元のサーバーでコミットして `npm run export:store` で書き出す ([source-in-store.md](source-in-store.md) の「編集の流れ」)。
 
