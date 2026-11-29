@@ -93,3 +93,7 @@ TypeScript を無くしていく。
 
 - Worker のリソース上限: 大きなプロジェクトへのコミットは上限に達することがある (2026-11-03 に消した stdio 版で確認。[mcp.md](mcp.md))
 - TypeScript のテストを消した後の検証: 適合テストや E2E を definy の式とツールで書けるようにしてから消す
+
+## git・GitHub・Cloudflare をやめる (2026-11-29)
+
+この計画の先として, git・GitHub・Cloudflare なしで回す道筋の案を [leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) に書いた。
