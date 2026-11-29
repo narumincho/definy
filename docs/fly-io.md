@@ -194,12 +194,86 @@ html-ui.replace-fly-host : @wasi.io
 - デプロイの直後, 最初の Cron が動くまでの間は `/` が 500 (`no such table: events`) を返す。Cron が表を作ると 200 になる
 - 空のストアが追いつくまで約 8 分半 (98 件。起こしておいた)。ページは起動中で 0.04〜0.11 秒
 - 取り込みは毎回 4 件を失敗として報告する。3 件は署名の検証を試すための誤りのイベント ([html-ui.md](html-ui.md))。
-  残りの `create_account` (`K6K9xb2bzRmY0OTsFOWCbFXlgzmnb0HA8ORo4A-ipk4`, `content must be a value of core.event-content`) は手元の `definy_pull` でも断られ, 理由は調べていない
+  残りの `create_account` (`K6K9xb2bzRmY0OTsFOWCbFXlgzmnb0HA8ORo4A-ipk4`, `content must be a value of core.event-content`) は手元の `definy_pull` でも断られる (理由は下の「取り込みで毎回断られる 4 つのイベント」)
 - ホストのメモリは, 取り込みの最中の最大 (VmHWM) が約 352MB, 落ち着くと約 183〜244MB (1GB のうち)。ストアは約 32MB
 - デプロイの前に `<アプリ名>.fly.dev` を引くと「存在しない」が数分キャッシュされ, デプロイの直後は手元から引けなかった (1.1.1.1 では引けた)
 - `fly auth login` は対話できない端末では URL を出して, ブラウザで承認されるまで (15 分以内) 待つ。動かしたままにしておく
 
+## 署名済みのイベントを直接受け付ける (2026-11-29)
+
+ユーザーの依頼: fly が署名済みのイベントを直接受け付け, 手元の `npm run serve` から公開サーバー (`definy.narumincho.com`) を通さずに push できるようにする。
+
+handler の `fetch` を `definy.handle-event-service` で包むと, `/definy.v1.EventService/*` をホストが受け付け, 他のパスは今までどおり html-ui が返す。
+検査は公開サーバーの `SubmitEvent` と同じ definy の処理 (`definy.submit-event`: 署名, 規則 `core.check-event`, 型検査 `definy.check-commit`) で,
+ホストの JS (`definy.node-host-script`, `definy.cloudflare-service-runtime-script`) は変えていない (要る I/O は全て既にある)。
+
+```text
+html-ui.deploy-fly : @wasi.io
+  = @definy.deploy-node-host(
+      url: "https://definy-html-narumincho.fly.dev",
+      api_token: @html-ui.fly-deploy-token,
+      cron: "* * * * *",
+      handler: quote({
+        fetch: fn(request$0) =>
+          @definy.handle-event-service(
+            request: $0,
+            accept_accounts: ["-mTiIcLsq3lHIa0dsT8Z_mo47RLkGLPjRHTbFDotcJ8"],
+            otherwise: fn() => @html-ui.handle(editable: false, request: $0)
+          ),
+        scheduled: ... (今までと同じ)
+      })
+    )
+```
+
+`accept_accounts` は受け付けるアカウント ID の一覧 (上はアカウント opus5.5)。これを入れて `html-ui.deploy-fly` を実行し直すと, 手元から
+
+```text
+definy_push {"remote": "https://definy-html-narumincho.fly.dev"}
+```
+
+で送れる (手元のサーバーの MCP。中身は今までの push と同じ `SubmitEvent` → 足りない中身を `UploadContent` → もう一度 `SubmitEvent`)。
+`definy_pull {"remote": "https://definy-html-narumincho.fly.dev"}` で fly から取ってくることもできる。
+
+| メソッド                                                                          | すること                                                                                                                                                                                     |
+| :-------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GetEvents`, `GetEvent`, `GetContent`, `CheckMissingHashes`, `GetProjectBranches` | `definy.handle-rpc` と同じ (誰でも読める)                                                                                                                                                    |
+| `SubmitEvent` (`definy.accept-submit-event`)                                      | 署名を確かめ, `accept_accounts` に無いアカウントは 403 `permission_denied`。あれば, そのイベントの中身のうちまだ無いものを表 `upload_allowances` に入れてから `definy.submit-event` に続ける |
+| `UploadContent` (`definy.accept-upload-content`)                                  | 全ての中身のハッシュが `upload_allowances` にあるときだけ `definy.upload-content` で入れる (無ければ 403)。入れる分の許可は消す                                                              |
+| それ以外 (`RunService/*` など)                                                    | `EventService` のほかのメソッドは 404 `unimplemented`。`/definy.v1.EventService/` で始まらないパスは `otherwise` (html-ui) に渡す                                                            |
+
+決めたこと (Claude が決めた。違えば変える):
+
+- **受け付けるアカウントを決める**。公開サーバーは誰のイベントも受け付けるが, fly は無料枠 (ボリューム 1GB, 月 5 ドル) に収めたいので, 知らない人のコミットや中身でストアを埋められないようにする
+- **`UploadContent` は先に `SubmitEvent` が「足りない」と答えた中身だけ**。今の push の順番 (先に `SubmitEvent`) のままで使え, 手元のサーバーにも公開サーバーにも変更が要らない。
+  `UploadContent` に署名 (`Authorization: Definy-Ed25519`. [rpc-authorization.md](rpc-authorization.md)) を求める案もあったが, push 側の変更が要るのでやめた
+- 規則で断られる (例: 親のコミットが無い) イベントでも, 許可した中身は入ることがある (中身はハッシュで名前の付いたものなので害は無い)
+- 写しの取り込み (`scheduled` の `definy.mirror-pull`) はそのまま続ける。fly には「公開サーバーのイベント全部」と「fly に直接 push したイベント」が入る
+
+気をつけること:
+
+- **fly にだけ push したイベントは, fly のボリュームにしか無い**。fly のストアが正になるので, 公開サーバーにも push するか, バックアップ ([raspberry-pi.md](raspberry-pi.md) の「R2 へのバックアップ」の Litestream) が要る。
+  両方に push しても同じイベント (同じハッシュ) なので, 後で取り込むときに重ならない
+- 同じブランチに, fly と公開サーバーへ別々のコミットを push すると枝分かれする (片方の写しの取り込みが規則で断られる)。push する先はそろえる
+- 型検査は fly の Machine で動く (Workers のような CPU の上限は無い)。検査の間はホストのイベントループが止まり, ページの応答が待たされる
+- 写しの取り込みと同じく, 表は `definy.ensure-seeded` が作る (デプロイ直後に `no such table: events` にならない)
+
+確かめたこと (クラウドのコンテナ, Node.js v26.13.1):
+
+- `cli/node_host.test.ts` の「definy.handle-event-service でデプロイすると…」: 手元のサーバー 2 つとホストを動かし,
+  決めたアカウントの 3 イベント (アカウントの作成と 2 つのコミット) が `definy_push` で入り, 他のアカウントは `permission_denied`, 許されていない `UploadContent` は 403
+- core を使うパーツのコミットは, ホストに core が無いと型検査で `part_not_found` になる。fly は写しで core を持っているので問題ない (テストは core を使わないパーツにした)
+
+## 取り込みで毎回断られる 4 つのイベント
+
+`mirror-pull` は毎回「Mirrored 0 of 4」のように 4 つ断られる。どれも直さなくてよい:
+
+- 3 つは seed にある, わざと署名を誤らせたイベント (`src/invalid_signature_samples.ts`, [invalid-signature-debug.md](invalid-signature-debug.md))。Ed25519 の検証で落ちる
+- 1 つは `create_account` の `K6K9xb2bzRmY0OTsFOWCbFXlgzmnb0HA8ORo4A-ipk4` (アカウント `AYXdWsy2…`, 名前 `deploy-test`, 2026-10-24)。
+  中身のタグが古い形の `CreateAccount` (今は `#create_account`) なので `content must be a value of core.event-content` で断られる (2026-11-29 に CBOR を読んで確かめた)。
+  公開サーバーには形を確かめる前に入ったもので, 読めないまま残っている
+
 ## 残り
 
-1. 実際の料金の数字をこの文書に書く (1 か月動かしてから)。html-ui をデプロイした状態での suspend からの再開の時間も測る
-2. fly の Machine が署名済みのイベントを直接受け付ける (ラズパイの「これからの案」と同じ)。そのときは Litestream で R2 にバックアップする
+1. html-ui の `deploy-fly` を上の `definy.handle-event-service` の形にして実行し直す (手元のサーバーとデプロイのトークンが要る)。そのあと手元から fly へ push して確かめる
+2. fly のストアのバックアップ (Litestream で R2)
+3. 実際の料金の数字をこの文書に書く (1 か月動かしてから)。html-ui をデプロイした状態での suspend からの再開の時間も測る

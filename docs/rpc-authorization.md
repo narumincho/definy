@@ -37,6 +37,9 @@ Event       = { account_id: bytes(32), time: tag1(epoch 秒), content: { CreateA
 一致しない項目が 1 つでもあればリクエスト全体を `invalid_argument` で拒否する。
 既に保存済みのハッシュは上書きしない (`INSERT OR IGNORE`)。
 
+公開サーバーではない definy のホスト (fly.io など) が `definy.handle-event-service` で受け付けるときは, 決めたアカウントの `SubmitEvent` が
+足りないと答えた中身だけを入れる ([fly-io.md](fly-io.md) の「署名済みのイベントを直接受け付ける」)。
+
 例外として、シード中の `stage1` は名前付きのキーで、コンテンツアドレスではない。
 `/virtual/wasm/:hash` は内容のハッシュが URL と一致するときだけ `immutable` でキャッシュし、`stage1` は毎回再検証させる。
 
