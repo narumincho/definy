@@ -120,6 +120,8 @@
   詳しくは [local-server.md](local-server.md)「`host.js` で手元のサーバーを動かす」
 - (2) 済: `host.js` が I/O をするプログラム (`run_wasi_io`) を動かし, シークレット (`secrets.json`) を読み書きする。
   最初の 1 回のあとは, `host.js` が自分自身にデプロイし直せる (TS のサーバーが要らない)
+- (3) 済: `host.js` が起動すると fly の `host-release` の main (署名済みのコミット) を確かめてデプロイする。最初のデプロイにも TS が要らない。
+  信じるもの (opus5.5 の ID と fly の URL) は `host.js` の中に書いた。詳しくは [local-server.md](local-server.md)「リリース」
 
 ### 3. 検証とビルドを definy に (TS のテストと CI から離れる)
 

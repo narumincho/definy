@@ -31,10 +31,11 @@ async function seedString(name: string): Promise<string> {
 async function startHost(
   hostPath: string,
   dataDir: string,
+  extraArgs: ReadonlyArray<string> = [],
 ): Promise<{ readonly origin: string; readonly child: ChildProcess }> {
   const child = spawn(
     process.execPath,
-    [hostPath, "--port", "0", "--data-dir", dataDir],
+    [hostPath, "--port", "0", "--data-dir", dataDir, ...extraArgs],
     { stdio: ["ignore", "pipe", "inherit"] },
   );
   const origin = await new Promise<string>((resolve, reject) => {
@@ -341,7 +342,8 @@ describe("Node.js 版のホスト (definy.node-host-script)", () => {
       ),
     ).toBe(1);
 
-    const host = await startHost(hostPath, hostData);
+    // 公開サーバーのリリースは取ってこない (下の別のテスト)
+    const host = await startHost(hostPath, hostData, ["--no-release"]);
     const deployerData = join(workDir, "deployer-data");
     await writeHostTokenSecret(deployerData, hostData, host.origin);
     const deployer = await startLocalServer({
@@ -493,6 +495,120 @@ describe("Node.js 版のホスト (definy.node-host-script)", () => {
     } finally {
       await deployer.close();
       host.child.kill();
+    }
+  }, 300_000);
+
+  it("手元のサーバーは, 起動するとリリース (host-release の main) を署名とハッシュを確かめてデプロイする", async () => {
+    const publisher = await startLocalServer({
+      dataDir: join(workDir, "publisher-data"),
+      port: 0,
+      accountName: "publisher",
+    });
+    try {
+      // リリースを作る: 土台の JS, コンパイルした app.wasm, cron を host-release の main にコミットする
+      await callTool(publisher, "definy_create_project", {
+        project: "host-release",
+      });
+      const wasm = await callTool(publisher, "definy_compile_expression", {
+        project: "definy",
+        expression: `{
+  fetch: fn(request$0) =>
+    @definy.handle-request(request: $0),
+  scheduled: fn(time_ms$1) =>
+    #done<@definy.service-io>(#respond({status: 200, headers: [], body: #text<@definy.http-body>("")}))
+}`,
+      });
+      expect(
+        await callTool(publisher, "definy_commit_parts", {
+          project: "host-release",
+          branch: "main",
+          changes: [
+            {
+              part: "host-release.runtime-script",
+              type: "String",
+              expression: JSON.stringify(
+                await seedString("cloudflare-service-runtime-script"),
+              ),
+            },
+            {
+              part: "host-release.app-wasm-base64",
+              type: "String",
+              expression: JSON.stringify(wasm),
+            },
+            {
+              part: "host-release.cron",
+              type: "String",
+              expression: JSON.stringify("0 0 1 1 *"),
+            },
+          ],
+        }),
+      ).toContain("Committed 3 part changes");
+
+      const hostPath = join(workDir, "release-host.mjs");
+      await writeFile(hostPath, await seedString("node-host-script"));
+      const startWithRelease = async (name: string, releaseAccount: string) => {
+        const { mkdir } = await import("node:fs/promises");
+        const dataDir = join(workDir, name);
+        await mkdir(dataDir, { recursive: true });
+        const account = await generateAccountCredentials(name);
+        await writeFile(
+          join(dataDir, "account.json"),
+          JSON.stringify({
+            accountName: account.accountName,
+            secretKeyBase64: account.secretKeyBase64,
+          }),
+          { mode: 0o600 },
+        );
+        const host = await startHost(hostPath, dataDir, [
+          "--release-from",
+          publisher.origin,
+          "--release-account",
+          releaseAccount,
+        ]);
+        const deployToken = (
+          await readFile(join(dataDir, "deploy-token"), "utf8")
+        ).trim();
+        const status = (await (
+          await fetch(host.origin + "/__definy/status", {
+            headers: { Authorization: `Bearer ${deployToken}` },
+          })
+        ).json()) as { readonly release: unknown; readonly cron: unknown };
+        return { host, status };
+      };
+
+      // 決めたアカウントのリリースなら, 空の data-dir でも起動するだけで動く
+      const trusted = await startWithRelease(
+        "release-trusted",
+        publisher.account.accountId,
+      );
+      try {
+        expect(trusted.status.cron).toBe("0 0 1 1 *");
+        expect(trusted.status.release).toMatchObject({
+          from: publisher.origin,
+        });
+        expect(
+          await (await fetch(trusted.host.origin + "/healthz")).json(),
+        ).toMatchObject({ status: "ok", storage: "node-sqlite" });
+      } finally {
+        trusted.host.child.kill();
+      }
+
+      // 別のアカウントの署名なら入れない
+      const other = await generateAccountCredentials("other");
+      const untrusted = await startWithRelease(
+        "release-untrusted",
+        other.accountId,
+      );
+      try {
+        expect(untrusted.status.release).toBeNull();
+        expect((await fetch(untrusted.host.origin + "/healthz")).status).toBe(
+          503,
+        );
+      } finally {
+        untrusted.host.child.kill();
+      }
+    } finally {
+      await publisher.close();
     }
   }, 300_000);
 });
