@@ -162,6 +162,9 @@ DEFINY_HOME=<同じフォルダ> npm run export:store http://127.0.0.1:8787   # 
 npm run build:seeds                     # 指紋と story_slides.generated.json を更新
 ```
 
+- `npm run serve` の代わりに, 空のストアから始めて fly から pull した `host.js` の手元のサーバーでもよい
+  (local-server.md「空のストアから始める」。`DEFINY_HOME=<host.js の data-dir> npm run export:store http://127.0.0.1:8789` で書き出せる)。
+  そのときの `main` の最新は fly のもの
 - 新しい `DEFINY_HOME` で始めると, 起動時に `seeds/store/` の seed が入るので `main` の最新は `heads.json` のコミットになる。
   前の作業のストアが残っていると, そのコミットの上に積まれる (書き出すと `heads.json` もそれになる)
 - `definy_commit_parts` は公開サーバーと同じ型検査を通す。2026-11-10 に sample に 1 パーツ足して 4 秒ほど,
