@@ -219,7 +219,7 @@ node host.js --port 8789 --data-dir ~/.definy-local                         # �
   コミットの署名を `host.js` に書いた `RELEASE_ACCOUNT_ID` (opus5.5) の公開鍵で確かめ, プロジェクトと branch を確かめ,
   中身はコミットに書いてある content hash (SHA-256) と比べる。だから公開サーバーや通り道がリリースを書き換えても入らない
 - 信じるもの (ユーザーの決定待ちの案): `RELEASE_ACCOUNT_ID` と `RELEASE_SOURCE` (`https://definy-html-narumincho.fly.dev`) を `host.js` の中に書く。
-  `host.js` 自体は最初に HTTPS で取ってくるしかない (fly の `/mcp` の `definy_get_part definy.node-host-script`)
+  `host.js` 自体は最初に HTTPS で取ってくるしかない (fly の `/host.js`。下の「空のストアから始める」)
 - 起動のたびに新しいリリースが無いか見て, 新しければ入れる。手でデプロイした (`PUT /__definy/deploy`, `html-ui.deploy-local`) ものは置き換えない。
   今のリリースより古いものは入れない (古い署名済みのコミットを見せられても戻らない)。取ってこられなければ今のデプロイのまま動く
 - `POST /__definy/install-release` (deploy-token) で今すぐ入れる (手でデプロイしたものも置き換える)。`GET /__definy/status` の `release` に入れたもの
@@ -244,6 +244,31 @@ node host.js --port 8789 --data-dir ~/.definy-local                         # �
   デプロイし直すまで変わらない
 - TS のサーバーと同じ data-dir は使わない (TS のサーバーのストアは seed から始め, `host.js` の写しは空から始めるので中身の作りが違う)。
   鍵 (`account.json`) だけ写す
+
+### 空のストアから始める (2026-11-30, 段階 2 の 4)
+
+新しい PC では git も GitHub も TS のサーバーも使わずに, `host.js` と鍵だけで手元の definy サーバーを始められる。
+
+```sh
+mkdir -p ~/definy-local && cd ~/definy-local
+curl -o host.js https://definy-html-narumincho.fly.dev/host.js   # リリースの host.js (下の説明)
+echo '{"type":"module"}' > package.json                          # host.js は ES Modules
+mkdir -p ~/.definy-local && cp <鍵>/account.json ~/.definy-local/ # 鍵だけ写す (パーミッション 600 のまま)
+node host.js --port 8789 --data-dir ~/.definy-local              # 起動するとリリースを確かめて入れる
+# あとは http://127.0.0.1:8789/mcp (Authorization: Bearer <~/.definy-local/mcp-token>) の definy_pull で fly から全部取ってくる
+```
+
+- fly の `/host.js` は `html-ui.release-host-script` が返す。`host-release` の main の最新のコミットの `host-release.host-script`
+  (fly と手元の両方の `html-ui.fly-handle` / `html-ui.local-handle` で)。応答の `x-definy-release` はそのコミットのイベントのハッシュ。
+  信じるのが HTTPS だけなのはこの最初の 1 回で, そのあとのリリースは `host.js` が署名を確かめる
+- ストアは空から始まる (seed を持たない)。`definy_pull` は 130 件, 50 秒ほどで, 11 ブランチ全部のハッシュが fly と同じになった。
+  古いコミットも型検査で断られずに入る (`definy_push` で空の fly に戻せないのとは違う)
+- 2026-11-30 にクラウドで試した: 空のストアの `host.js` (opus5.5 の鍵) で, `definy_run_expression`, `definy_compile_expression` (リリースの app.wasm, 3 秒),
+  ブランチを作ってのコミット, html-ui の main へのコミット (`/host.js` を足した変更) ができた。
+  `DEFINY_HOME=~/.definy-local npm run export:store http://127.0.0.1:8789` も `host.js` から書き出せ, 書き出した `seeds/store/` はリポジトリと同じだった
+  (`src/store_export.ts` が Origin を付けるようにした。`host.js` は Origin の無い POST を断るため)
+- なので, ビルトインの編集 (source-in-store.md「編集の流れ」) の `npm run serve` は `host.js` に置き換えられる。
+  `npm run build:seeds` と TS のテストは段階 3 まで残る
 
 ## 知見
 

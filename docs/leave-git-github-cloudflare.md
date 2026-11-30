@@ -124,6 +124,9 @@
 - (3) 済: `host.js` が起動すると fly の `host-release` の main (署名済みのコミット) を確かめてデプロイする。最初のデプロイにも TS が要らない。
   信じるもの (opus5.5 の ID と fly の URL) は `host.js` の中に書いた。`host.js` 自身もリリースに入れ, 署名を確かめて置き換える (ユーザーの案)。
   詳しくは [local-server.md](local-server.md)「リリース」
+- (4) 済 (fly へのデプロイ待ち): 空のストアの `host.js` が fly からリリースと全てのイベントを取ってきて, fly と同じになる。
+  初めての PC は fly の `/host.js` (`html-ui.release-host-script`) から `host.js` を取ってくる。`npm run export:store` も `host.js` から書き出せる。
+  詳しくは [local-server.md](local-server.md)「空のストアから始める」
 
 ### 3. 検証とビルドを definy に (TS のテストと CI から離れる)
 
