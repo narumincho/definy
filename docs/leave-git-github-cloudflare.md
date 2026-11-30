@@ -75,7 +75,8 @@
 - 最初の取り込み: Cron 1 回で 109 イベント (中身 1869 個) を 13.2 秒。RSS の最大は約 860MB, 落ち着いて約 130MB。2 回目の sync.sh は 26 秒
 - 戻す試し: 新しい DEFINY_HOME の手元のサーバーで `definy_pull {"remote": "http://127.0.0.1:8790"}` → 54 件 (残りは起動時の seed) を 6 秒で取り込み, fly・写し・戻したストアの 8 ブランチの最新のハッシュとコミット数が全て同じだった。
   seed の無い本当に空のストアに戻す試しはまだ (2 段目の `host.js` の手元のサーバーでする)
-- fly のボリューム (`vol_vz8900ogoj2yq9qv`, 1GB) は自動スナップショットが有効 (`auto_backup_enabled: true`, 保持 5 日)。作成 (2026-11-29 01:56Z) から約 9 時間の時点ではまだ 0 個
+- fly のボリューム (`vol_vz8900ogoj2yq9qv`, 1GB) は自動スナップショットが有効 (`auto_backup_enabled: true`, 保持 5 日)。作成 (2026-11-29 01:56Z) から約 9 時間の時点ではまだ 0 個。
+  2026-11-30 03:00Z に確かめると 1 個あった: `vs_2yApz6Aaap0txp5j7N21Bxj` (2026-11-30 01:57Z 作成, 110 MiB, 保持 5 日)。最初のスナップショットはボリュームの作成からおよそ 24 時間後にできる
 - 戻す手順: 新しいストアの手元のサーバーから `definy_pull {"remote": "http://127.0.0.1:8790"}` (先に sync.sh で写しのホストを動かす) → 戻したい先 (新しい fly など) へ `definy_push`
 - 残る穴: 写しは sync.sh を動かした時点まで。fly にだけ push してから sync.sh までの間のイベントは, push した側のストアと fly にしかない。
   Claude のクラウドのストアは消えるので, クラウドから fly に push したら公開サーバーにも push するか, 作業の終わりに Mac で sync.sh を動かす
@@ -123,9 +124,10 @@
 - (3) 済: `host.js` が起動すると fly の `host-release` の main (署名済みのコミット) を確かめてデプロイする。最初のデプロイにも TS が要らない。
   信じるもの (opus5.5 の ID と fly の URL) は `host.js` の中に書いた。`host.js` 自身もリリースに入れ, 署名を確かめて置き換える (ユーザーの案)。
   詳しくは [local-server.md](local-server.md)「リリース」
-- (4) 済 (fly へのデプロイ待ち): 空のストアの `host.js` が fly からリリースと全てのイベントを取ってきて, fly と同じになる。
+- (4) 済: 空のストアの `host.js` が fly からリリースと全てのイベントを取ってきて, fly と同じになる。
   初めての PC は fly の `/host.js` (`html-ui.release-host-script`) から `host.js` を取ってくる。`npm run export:store` も `host.js` から書き出せる。
   詳しくは [local-server.md](local-server.md)「空のストアから始める」
+  2026-11-30 10:05Z に fly にデプロイした (`2026-11-30T10-05-11-149Z-4be055`, html-ui main `rmGgp75A…`)。fly の `/host.js` はリリース `GBYBaM1I…` の `host.js` とバイト単位で同じだった。**2 段目はここまでで済み**
 
 ### 3. 検証とビルドを definy に (TS のテストと CI から離れる)
 
