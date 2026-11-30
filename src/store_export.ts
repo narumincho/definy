@@ -49,6 +49,9 @@ async function postRpc<T>(
     headers: {
       "Content-Type": "application/json",
       "Connect-Protocol-Version": "1",
+      // host.js の手元のサーバーは Origin の無い書き込み (POST) を断る (docs/local-server.md)。
+      // 読み取りの RPC も POST なので, サーバー自身の Origin を付ける
+      Origin: new URL(baseUrl).origin,
     },
     body: JSON.stringify(body),
   });
