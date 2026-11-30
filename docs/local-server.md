@@ -186,7 +186,7 @@ definy のパーツ `definy.node-host-script` (`host.js`) を手元の definy �
 - 中身は html-ui の `html-ui.deploy-local` (`http://127.0.0.1:8789` に, 編集できる html-ui と `/mcp` などをデプロイする。
   振り分けは `html-ui.local-handle`, トークンはシークレット `html-ui.local-deploy-token`)
 
-使い方 (最初のデプロイだけは, まだ何も動いていないので TS のサーバーの `definy_run_io` から。あとは `host.js` の `/mcp` から自分自身にデプロイし直せる):
+使い方 (リリースが fly にあれば, 下の「リリース」のとおり `host.js` を起動するだけでよい。リリースを使わないときは, 最初のデプロイだけ TS のサーバーの `definy_run_io` から。あとは `host.js` の `/mcp` から自分自身にデプロイし直せる):
 
 ```sh
 mkdir -p ~/.definy-local && cp "$DEFINY_HOME/account.json" ~/.definy-local/   # 鍵を写す (パーミッション 600 のまま)
@@ -204,6 +204,37 @@ node host.js --port 8789 --data-dir ~/.definy-local                         # �
 
 2026-11-30 (段階 2 の 2): クラウドで `host.js` の HTML の UI からシークレットを入れ (Origin の無い `/api/secret` は 403),
 `host.js` の `/mcp` の `definy_run_io` で自分自身にデプロイし直せた (TS のサーバーを通らない)。`cli/node_host.test.ts` にもある。
+
+### リリース (2026-11-30, 段階 2 の 3)
+
+最初のデプロイにも TS のサーバーが要らないように, `host.js` は手元のサーバーとして起動すると, 公開サーバー (fly) から「リリース」を取ってきてデプロイする。
+
+- リリースは definy のプロジェクト `host-release` の main の最新のコミット。パーツは 4 つ: `host-release.runtime-script` (土台の JS の写し, `worker.js`),
+  `host-release.app-wasm-base64` (`{fetch: @html-ui.local-handle, scheduled: @html-ui.fly-scheduled}` をコンパイルした `app.wasm`), `host-release.cron`,
+  `host-release.host-script` (`host.js` = `definy.node-host-script` の写し)
+- 2026-11-30 ユーザー: `host.js` も definy のパーツとしてリリースに含める。`host.js` はリリースの `host-script` が自分のファイルと違えば,
+  先に自分を置き換え (`--self-test` が通ってから。前のものは `host.prev.js`), 同じ引数で起動し直し, 新しい `host.js` が app.wasm を入れる。
+  動いている間の `install-release` では置き換えだけして, 次の起動から新しい `host.js` になる
+- `host.js` は `GetProjectBranches` の `signedEventBytes` (署名済みのコミット) と `GetContent` (パーツの中身) だけを使う。
+  コミットの署名を `host.js` に書いた `RELEASE_ACCOUNT_ID` (opus5.5) の公開鍵で確かめ, プロジェクトと branch を確かめ,
+  中身はコミットに書いてある content hash (SHA-256) と比べる。だから公開サーバーや通り道がリリースを書き換えても入らない
+- 信じるもの (ユーザーの決定待ちの案): `RELEASE_ACCOUNT_ID` と `RELEASE_SOURCE` (`https://definy-html-narumincho.fly.dev`) を `host.js` の中に書く。
+  `host.js` 自体は最初に HTTPS で取ってくるしかない (fly の `/mcp` の `definy_get_part definy.node-host-script`)
+- 起動のたびに新しいリリースが無いか見て, 新しければ入れる。手でデプロイした (`PUT /__definy/deploy`, `html-ui.deploy-local`) ものは置き換えない。
+  今のリリースより古いものは入れない (古い署名済みのコミットを見せられても戻らない)。取ってこられなければ今のデプロイのまま動く
+- `POST /__definy/install-release` (deploy-token) で今すぐ入れる (手でデプロイしたものも置き換える)。`GET /__definy/status` の `release` に入れたもの
+- `--release-from <url>` と `--release-account <id>` はテストや自分で作ったリリース用, `--no-release` で取ってこない
+
+リリースの作り方 (opus5.5 の鍵の手元のサーバーの MCP で。いずれ definy のプログラムにする):
+
+1. `definy_compile_expression` (project `html-ui`) で `{fetch: fn(request$0) => @html-ui.local-handle(request: $0), scheduled: fn(time_ms$1) => @html-ui.fly-scheduled(time_ms: $1)}` を app.wasm (Base64) にする
+2. `definy_commit_parts` で `host-release` の main に `runtime-script` (`definy.cloudflare-service-runtime-script` の文字列), `app-wasm-base64`, `cron`,
+   `host-script` (`definy.node-host-script` の文字列) をコミットする
+3. `definy_push` で fly に送る
+
+2026-11-30 にクラウドで試した: 空の data フォルダ (`account.json` だけ) の `host.js` が起動の 0.1 秒でリリースを入れ, `/mcp` と html-ui が動いた。
+2 回目の起動は「already up to date」, 別のアカウントを信じる設定では「the release is not by …」で入れない。
+リリースの `host-script` が違うと, 自分を置き換えて起動し直してから入れた (`cli/node_host.test.ts` にもある)。
 
 注意:
 
