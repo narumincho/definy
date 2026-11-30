@@ -297,6 +297,8 @@ definy_push {"remote": "https://definy-html-narumincho.fly.dev"}
 空のホストに手元から `definy_push` すると, 古い html-ui のコミットが型検査の `part_not_found` で断られ, 後のコミットも「親が最新でない」で全て断られる
 (2026-11-29 に手元のホストで試した。`SubmitEvent` は今の規則と型で確かめるので, 昔の seed のパーツを使うコミットが通らない)。
 戻すときはストアのファイルを写す: Mac の写し (`~/.definy-backup/store.sqlite`) か fly のボリュームのスナップショット (`fly volumes create --snapshot-id`) を新しいボリュームの `/data/host/store.sqlite` に置いてからデプロイする。
+ボリュームの自動スナップショットは 1 日 1 回, 保持 5 日 (`fly volumes snapshots list vol_vz8900ogoj2yq9qv`)。最初のものは作成のおよそ 24 時間後にできた
+(2026-11-30 01:57Z の `vs_2yApz6Aaap0txp5j7N21Bxj`, 110 MiB)。
 スナップショットでなく Mac の写しから戻すときは `/data/host.mjs` も置く (`~/definy-backup/host.js` を写す)。`fly.toml` の取得元はこのアプリ自身の `/mcp` なので, 空のボリュームでは取ってこられない
 
 ## 残り
