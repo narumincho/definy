@@ -10,7 +10,7 @@
 
 ## 構成 (2026-12-02)
 
-TypeScript と npm は使わず, definy のパーツだけで動いています ([git・GitHub・Cloudflare をやめる道筋](docs/leave-git-github-cloudflare.md) の段階 3)。
+TypeScript と npm は使わず, definy のパーツだけで動いています (ドキュメントの `docs.leave-git-github-cloudflare` の段階 3)。
 
 - 公開サーバー: [definy-html-narumincho.fly.dev](https://definy-html-narumincho.fly.dev/) (fly.io)。definy の `host.js` が, definy で書いた
   サーバー (`html-ui.fly-handle`) をコンパイルした Wasm を動かす。パーツの正本はここのストアの署名済みのコミット
@@ -22,12 +22,14 @@ echo '{"type":"module"}' > package.json
 node host.js --port 8789 --data-dir ~/.definy-local   # data-dir に account.json (鍵) を置くと, その鍵で署名する
 ```
 
-詳しくは [docs/local-server.md](docs/local-server.md) の「今の使い方」。
+## ドキュメント
+
+設計とノウハウは definy のプロジェクト `docs` にあり, https://definy-html-narumincho.fly.dev/docs で読めます
+(2026-12-02 にこのリポジトリの `docs/` から移しました。手元のサーバーの使い方は `docs.local-server` の「今の使い方」)。
 
 ## ディレクトリ
 
-- `docs/`: 設計とノウハウ。TypeScript があったころのファイル名やコマンドも経緯として残っている
-- `fly/fly.toml`: fly.io の公開サーバーの設定 ([docs/fly-io.md](docs/fly-io.md))
-- `proto/`: RPC の形の説明 ([docs/connect-rpc.md](docs/connect-rpc.md))
+- `fly/fly.toml`: fly.io の公開サーバーの設定 (ドキュメントの `docs.fly-io`)
+- `proto/`: RPC の形の説明 (ドキュメントの `docs.connect-rpc`)
 
-TypeScript + React + Void 版 (definy.narumincho.com) のソースは, git の履歴 (2026-12-02 より前) にある。
+TypeScript + React + Void 版 (definy.narumincho.com) のソースと docs の経緯は, git の履歴 (2026-12-02 より前) にあります。
