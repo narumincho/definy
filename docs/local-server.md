@@ -1,10 +1,38 @@
-# 手元の definy サーバー (`definy serve`)
+# 手元の definy サーバー (`host.js`)
 
-手元のコンピューターで Worker と同じ definy のサーバーを動かすコマンド。MCP のクライアント (Claude Code など) は
+手元のコンピューターで動かす definy のサーバー。MCP のクライアント (Claude Code など) は
 `http://127.0.0.1:<port>/mcp` に Streamable HTTP でつなぐ。書き込みのツールは手元の鍵で署名する。
-計画の中の位置は [mcp-self-hosting.md](mcp-self-hosting.md) の 2 段目。
+計画の中の位置は [mcp-self-hosting.md](mcp-self-hosting.md) の 2 段目と [leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 2・3。
 
-## 使い方
+2026-12-02 に TypeScript の `definy serve` (`npm run serve`, `cli/`) をリポジトリから消した (段階 3)。今は definy のパーツの
+`host.js` (`definy.node-host-script`) だけを使う。下の「`definy serve` (TS, 2026-12-02 に削除)」から「安全」までの節は
+TS のサーバーの説明だが, MCP のツールの動き (式の実行, テスト, 同期, `definy_run_io`) は `host.js` でも同じ (どちらも
+definy の `definy.handle-request` の wasm が答える)。
+
+## 今の使い方 (2026-12-02)
+
+```sh
+mkdir -p ~/definy-local && cd ~/definy-local
+curl -o host.js https://definy-html-narumincho.fly.dev/host.js   # Node.js 26 以上 (node:sqlite と module.registerHooks を使う)
+echo '{"type":"module"}' > package.json
+mkdir -p ~/.definy-local && cp <鍵>/account.json ~/.definy-local/  # {"accountName", "secretKeyBase64"} (パーミッション 600)
+node host.js --port 8789 --data-dir ~/.definy-local              # 起動すると fly のリリースを確かめて入れる
+claude mcp add --transport http definy-local http://127.0.0.1:8789/mcp --header "Authorization: Bearer $(cat ~/.definy-local/mcp-token)"
+```
+
+1. `definy_pull` で公開サーバー (fly) から全部取ってくる (空のストアから 130 件ほど, 1 分弱)
+2. `definy_create_branch` で自分のブランチを作り, `definy_commit_parts` でパーツを変える (コミットのたびに型検査される)
+3. `definy_run_tests` (下の「テスト」) を `compiled` なしと `compiled: true` の両方で, 変えたプロジェクト (`definy`, `html` など) で通す
+4. `definy_merge_branch` で `main` に取り込み, `definy_push` で fly に送る
+5. 手元のサーバー自身 (MCP のツール, html-ui, 土台の JS, `host.js`) を変えたら, リリースを作り直す (下の「リリースの作り方」)。
+   fly のサーバー (`html-ui.fly-handle` など) を変えたら `html-ui.deploy-fly` でデプロイし直す ([fly-io.md](fly-io.md)。ユーザーの確認が要る)
+6. コンパイラを変えたら `definy.build-stage1` で stage1 を作り直す ([self-hosting.md](self-hosting.md)「definy で stage1 を作り直す」)
+
+opus5.5 の鍵の `account.json` でないと, ビルトイン (`definy`, `html-ui`, `host-release` など) の `main` にはコミットできない。
+
+## `definy serve` (TS, 2026-12-02 に削除)
+
+以下は TS のサーバーの説明 (経緯として残す)。
 
 ```sh
 npm run build:seeds   # seed バンドルと service の wasm を作る (Node.js 26 以上)
@@ -82,6 +110,16 @@ TypeScript の Vitest を使わずに definy のパーツを確かめるため�
   最後の `2 passed, 1 failed`。1 つでも落ちれば `isError`
 - テストもコミットの型検査を通るので, 書いて試すときは自分のブランチ (`definy_create_branch`) にコミットしてから動かす
 - 中身は `definy.mcp-run-tests` (コミットとパーツの読み方は `definy_run_expression` と同じ), `definy.collect-test-parts`, `definy.report-tests`。
+- `compiled: true` (2026-12-02) を渡すと, `core.eval-value` で評価する代わりに, テストを `core.compile-to-wasm` でコンパイルした Wasm で動かす
+  (TS の `src/stage1_conformance.test.ts` の代わり。評価器とコンパイラの両方を確かめる)。テストのパーツの参照を並べた式
+  (`definy.compiled-tests-expression`: `definy.compiled-tests-io` に `{name, passed: @テスト}` の並びを渡す) をコンパイルし,
+  `run_wasi_io` で 1 つのプログラムとして動かす (`definy.run-compiled-tests`)。プログラムは値が true でないテストの名前を 1 行ずつ
+  `done` に入れて終わり, 結果は評価のときと同じ形 (`definy.report-test-results`)。失敗したテストの値は `false` と書く
+  (Boolean で true でなければ false)。プログラムが途中で止まる (trap) と `The compiled tests did not end: <理由>` で,
+  どのテストかは分からない (そのときは `prefix` で絞る)
+- 2026-12-02 の時点で `definy` は 138 件 (評価 0.7 秒, コンパイル 1.8 秒。最初の 1 回は 24 秒), `html` は 6 件。どちらも両方で通る。
+  `html-ui`・`sample` にテストは無い
+- 型検査を通らない式の適合テスト (TS の `conformance/eval_cases.json` に残っていた 12 件) は definy のテストにできないので, TS と一緒に消した
   ヘルパーのパーツに `test-` で始まる名前を付けるとテストと見なされるので付けない (型が Boolean でなければ選ばれない)
 
 ## HTML の UI (`--ui-port`, `cli/html_ui.ts`)
@@ -225,7 +263,22 @@ node host.js --port 8789 --data-dir ~/.definy-local                         # �
 - `POST /__definy/install-release` (deploy-token) で今すぐ入れる (手でデプロイしたものも置き換える)。`GET /__definy/status` の `release` に入れたもの
 - `--release-from <url>` と `--release-account <id>` はテストや自分で作ったリリース用, `--no-release` で取ってこない
 
-リリースの作り方 (opus5.5 の鍵の手元のサーバーの MCP で。いずれ definy のプログラムにする):
+#### リリースの作り方 (2026-12-02 から definy のプログラム `html-ui.build-release`)
+
+1. html-ui のシークレット `html-ui.local-mcp-token` に手元の `host.js` の `data-dir/mcp-token` の値を入れる
+   (html-ui のシークレットのページ。送り先は `http://127.0.0.1:8789/mcp` だけ)
+2. MCP の `definy_run_io` で `{"expression": "@html-ui.build-release", "project": "html-ui"}` を動かす。
+   `html-ui.commit-release` が handler (`html-ui.deploy-local` と同じ `{fetch: @html-ui.local-handle, scheduled: @html-ui.fly-scheduled}`) を
+   `get_parts` で読んで `core.compile-to-wasm` でコンパイルし, 自分の `/mcp` の `definy_commit_parts` で `host-release` の main に
+   `runtime-script` (`definy.cloudflare-service-runtime-script`), `app-wasm-base64`, `host-script` (`definy.node-host-script`) をコミットする
+   (`cron` は変えない)。結果は `done: HTTP 200: <MCP の応答>`。10 秒ほど
+3. 試す: `PUT /__definy/deploy` で同じファイルを手元にデプロイして (または別の data-dir の `host.js` に `--release-from` で入れて) MCP や html-ui を動かす
+4. `definy_push` で fly に送る。手元の `host.js` は次の起動 (か `POST /__definy/install-release`) で新しいリリースを入れる
+
+2026-12-02 に `TB8QL5hZ…` をこれで作って fly に push し, 空の data-dir の `host.js` が取ってきて入れられることを確かめた
+(app.wasm は 659,538 バイト。下の MCP の手順の `definy_compile_expression` だと, プロジェクトの使わないパーツも入って 772,483 バイトになる)。
+
+以前の手順 (opus5.5 の鍵の手元のサーバーの MCP で。今も使える):
 
 1. `definy_compile_expression` (project `html-ui`) で `{fetch: fn(request$0) => @html-ui.local-handle(request: $0), scheduled: fn(time_ms$1) => @html-ui.fly-scheduled(time_ms: $1)}` を app.wasm (Base64) にする
 2. `definy_commit_parts` で `host-release` の main に `runtime-script` (`definy.cloudflare-service-runtime-script` の文字列), `app-wasm-base64`, `cron`,

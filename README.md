@@ -8,64 +8,26 @@
   開発中のためデータをよく削除しています
 - [firebase版definy](https://definy.app/)
 
-## アーキテクチャとディレクトリ構成
+## 構成 (2026-12-02)
 
-TypeScript + React 19 + Void (Vite 8 / Rolldown / Oxc) によるフルスタック Cloudflare Workers 構成を採用しています。
+TypeScript と npm は使わず, definy のパーツだけで動いています ([git・GitHub・Cloudflare をやめる道筋](docs/leave-git-github-cloudflare.md) の段階 3)。
 
-- `pages/`: React 19 ページルーティング (`@void/react`)
-  - イベントタイムライン、パーツ一覧/詳細、モジュール、コミット履歴、デプロイセンター等
-- `src/`: UI ワークベンチ実装
-  - `components/`: VS Code 風ワークベンチ、ActivityBar、ExplorerSidebar、CommandPalette、ConnectionStatus 等
-  - `stage1_compiler.ts`: definy 自己記述コンパイラ (`wasm/stage1.wasm`) の TypeScript 実行パイプライン
-  - `state.tsx`: AppState, i18n, イベント管理 Context
-  - `auth.ts` / `rpc_auth.ts`: Ed25519 アカウント・イベント署名と RPC の Authorization ヘッダー ([仕様](docs/rpc-authorization.md))
-  - `signed_event.ts`: SignedEvent のデコードと Ed25519 署名検証 (Worker と、受信イベントを表示前に検証するブラウザで共用)
-  - `invalid_signature_samples.ts`: ブラウザ側の署名チェック確認用の不正署名サンプル ([手順](docs/invalid-signature-debug.md))
-  - `tree_layout/`: 式の木構造エディタ (レイアウト計算・編集操作・期待型の推論)
-  - `main.css`: IDE ダークテーマ スタイルシート
-- `middleware/`: Void ミドルウェア (Connect-RPC, `/virtual/wasm/*`, `/healthz` のインターセプトと、SSR レスポンスへのセキュリティヘッダー付与)
-- `worker/`: Cloudflare Worker バックエンド実装
-  - `index.ts`: API ハンドラー
-  - `store.ts`: Cloudflare D1 (SQLite) イベント・CAS ストア
-  - `cbor.ts`: 決定論的 CBOR & Ed25519 署名ユーティリティ
-- `wasm/`:
-  - `stage1.wasm`: definy 言語自身で記述・自己コンパイルされた固定点 Wasm コンパイラ (外部 import ゼロ)
-- `seeds/`: 組み込みモジュール (`core`, `std`, `wasi`, `sample`, `definy`) の seed 定義とバンドル JSON
-- `docs/`: 設計・アーキテクチャドキュメント ([TypeScript + React + Void アーキテクチャ](docs/typescript-react-void-architecture.md) など)
-
-## 事前に必要な環境
-
-- [Node.js](https://nodejs.org/) (v26.13.0 推奨, `.node-version` 準拠)
-- [fnm](https://github.com/Schniz/fnm) (推奨: `.node-version` により自動で Node.js 26.13.0 が選択されます)
-- npm
-
-## 開発コマンド
+- 公開サーバー: [definy-html-narumincho.fly.dev](https://definy-html-narumincho.fly.dev/) (fly.io)。definy の `host.js` が, definy で書いた
+  サーバー (`html-ui.fly-handle`) をコンパイルした Wasm を動かす。パーツの正本はここのストアの署名済みのコミット
+- 手元のサーバー: 同じ `host.js` を Node.js 26 以上で動かす。MCP (`/mcp`) でパーツを読み書き・テスト・実行し, 公開サーバーと同期する
 
 ```sh
-# 依存パッケージのインストール
-npm ci
-
-# 開発サーバー起動 (HMR 対応)
-npm run dev
-
-# 単体・適合テスト実行 (Vitest: stage1.wasm Wasm 実行 & D1 & Conformance)
-npm test
-
-# TypeScript 型検査
-npm run check
-
-# 高速 Linter (oxlint)
-npm run lint
-
-# コード整形 (Prettier)
-npm run fmt
-
-# シードバンドル生成 (seeds/store/ -> public/__definy_seed_bundle.json. dev / build / test でも自動で実行。docs/build-artifacts.md)
-npm run build:seeds
-
-# フルスタック プロダクションビルド (Worker + クライアント)
-npm run build
-
-# Cloudflare Workers へのデプロイ
-npm run deploy
+curl -o host.js https://definy-html-narumincho.fly.dev/host.js
+echo '{"type":"module"}' > package.json
+node host.js --port 8789 --data-dir ~/.definy-local   # data-dir に account.json (鍵) を置くと, その鍵で署名する
 ```
+
+詳しくは [docs/local-server.md](docs/local-server.md) の「今の使い方」。
+
+## ディレクトリ
+
+- `docs/`: 設計とノウハウ。TypeScript があったころのファイル名やコマンドも経緯として残っている
+- `fly/fly.toml`: fly.io の公開サーバーの設定 ([docs/fly-io.md](docs/fly-io.md))
+- `proto/`: RPC の形の説明 ([docs/connect-rpc.md](docs/connect-rpc.md))
+
+TypeScript + React + Void 版 (definy.narumincho.com) のソースは, git の履歴 (2026-12-02 より前) にある。

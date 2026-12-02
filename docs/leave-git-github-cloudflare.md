@@ -135,6 +135,35 @@
 - stage1 の作り直しとリリースのビルドを definy のパーツにする
 - `cli/`, `worker/`, `src/`, `scripts/`, `pages/`, `e2e/` と `npm` の依存を消す。Node.js 本体は `host.js` を動かすのに残る
 
+#### 3 段目の結果 (2026-12-02)
+
+ユーザー「段階 3 に取り組んでください」(2026-12-02)。2 つに分けた。
+
+**3-1 definy 側 (ストアのコミット, fly に push 済み。git の変更は無い)**
+
+- `definy_run_tests` に `compiled: true` を足した: テストを `core.compile-to-wasm` でコンパイルした Wasm で動かす
+  (TS の `src/stage1_conformance.test.ts` の代わり)。`definy` 138 件, `html` 6 件が評価とコンパイルの両方で通る ([local-server.md](local-server.md)「テスト」)
+- stage1 を definy のプログラム `definy.build-stage1` で作れるようにした (TS の `npm run build:stage1` の代わり)。
+  2 つのリリースで同じバイト列になる (不動点) ([self-hosting.md](self-hosting.md)「definy で stage1 を作り直す」)
+- リリースを definy のプログラム `html-ui.build-release` で作れるようにした (MCP の 3 手順の代わり。`definy_push` は別)。
+  これで作ったリリース `TB8QL5hZ…` を fly に push し, 空の data-dir の `host.js` が入れて動くことを確かめた ([local-server.md](local-server.md)「リリースの作り方」)
+- MCP のツールの説明とエラーの「npm run serve」を「node host.js」にした
+- コミット: definy main `HHhH6iL3…` (ブランチ `compiled-tests` の取り込み), html-ui main `H1ryuUov…` (ブランチ `build-release` の取り込み), host-release main `TB8QL5hZ…`
+
+**3-2 リポジトリから TS と npm を消した (この PR)**
+
+- 消したもの: `cli/`, `worker/`, `src/`, `scripts/`, `pages/`, `middleware/`, `e2e/`, `conformance/`, `seeds/` (`seeds/store/`), `wasm/` (`stage1.wasm`),
+  `public/` と `assets/` (React の UI と紹介スライドの画像), `package.json` などの npm と TS・Vite・Void・Playwright の設定, `.github/` (CI と main への push でのデプロイ),
+  `.vscode/`, `.claude/launch.json`, `.node-version`
+- 残したもの: `docs/` (段階 4 で definy へ), `fly/fly.toml`, `proto/` (RPC の形の説明), README, CLAUDE.md
+- 消えて困らない理由: 手元のサーバーは `host.js` (段階 2), 正本は fly のストア, テストは `definy_run_tests`, stage1 とリリースは definy のプログラム (3-1)
+- 消えたテスト: TS の Vitest 約 670 件と Playwright の E2E (React の UI)。2026-11-10 のユーザーの方針 (消す TS のテストは一緒に消し,
+  大事なもの = E2E と適合テストだけ definy に) のとおり。適合テストは definy のテスト (`conformance.test-*`) を評価とコンパイルの両方で動かす形で残った。
+  型検査を通らない式の適合テスト 12 件 (`conformance/eval_cases.json`) と, `host.js` を Node.js で起動して確かめるテスト (`cli/node_host.test.ts`) は definy に移していない
+- definy.narumincho.com (Cloudflare の Worker, React の UI, `/about/` の紹介スライド) は今デプロイされているものが動き続ける。
+  ソースが無くなったのでデプロイし直せない (止めるのは 5 段目)。Mac の `npm run serve` (TS の手元のサーバー) も使えなくなるので `host.js` に移る
+- docs の中の TS のファイル名・`npm run` のコマンドは経緯として残した (主な文書には冒頭に注意書き)
+
 ### 4. docs と作業の仕方を definy に
 
 - docs/ を definy のプロジェクト (案 `docs`) に移し, html-ui で読めるようにする。プロジェクトのメモリの「docs/ に書く」を書き換える

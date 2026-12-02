@@ -1,5 +1,10 @@
 # コミットするファイルと生成するファイル
 
+> [!NOTE]
+> 2026-12-02 に TS のビルド (`npm run build:seeds`, `wasm/*.wasm`, `public/`) を消した ([leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 3)。
+> 今のビルドは definy のプログラム (リリースは `html-ui.build-release`, stage1 は `definy.build-stage1`)。この文書は経緯として残す。
+
+
 seed やコンパイラから作れるものはコミットせず、`npm run dev` / `npm run build` / `npm test` のたびに作る。
 
 | ファイル                                | コミット | 作り方・理由                                                                                                                                                                                                                                                                 |

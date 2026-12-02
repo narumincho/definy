@@ -4,7 +4,12 @@ definy を definy
 自身の言語仕様・データ構造・評価器を用いて表現し、自己記述・自己検証可能にするための設計と実装仕様。
 
 > [!NOTE]
-> 実行と検証は TypeScript 側の `wasm/stage1.wasm` の実行パイプライン (`src/stage1_compiler.ts`) と
+> 2026-12-02 に TypeScript (`src/`, `scripts/`, Vitest) と `wasm/stage1.wasm` をリポジトリから消した
+> ([leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 3)。今の検証は手元の `host.js` の MCP の
+> `definy_run_tests` (`compiled: true` でコンパイルした Wasm でも), stage1 の作り直しは `definy.build-stage1`
+> (下の「definy で stage1 を作り直す」)。下の TS のファイル名やコマンドは経緯として残す。
+>
+> 以前は, 実行と検証は TypeScript 側の `wasm/stage1.wasm` の実行パイプライン (`src/stage1_compiler.ts`) と
 > Vitest (`src/stage1_conformance.test.ts`, `src/stage1_fixed_point.test.ts` など) で行う。
 > シードバンドルの再生成は `npm run build:seeds` (`scripts/generate_seed_bundle.ts`)、`stage1.wasm` の再生成と不動点検証は
 > `npm run build:stage1` / `npm run check:stage1` (`scripts/regenerate_stage1.ts`)。
@@ -262,6 +267,34 @@ npm run build:stage1
 4. 得られた `stage2` のバイナリを使って同じ式を再コンパイルし、`stage3` を生成する。
 5. `stage2` と `stage3` が完全一致することを確認する（不動点検証）。`--check` 指定時は既存の `wasm/stage1.wasm` とも比較し、引数なし時は `wasm/stage1.wasm` に書き出す。stage1 を変えたら `npm run build:seeds` で seed バンドルの指紋 (事前コンパイルの結果を含む) も更新する。
 6. `src/stage1_fixed_point.test.ts` において、Vitest 経由でも不動点検証が自動テストされる。
+
+#### definy で stage1 を作り直す (2026-12-02, TS を消したあと)
+
+TS の `scripts/regenerate_stage1.ts` の代わりに, definy のプログラム `definy.build-stage1` (`@wasi.io`) で作る。
+
+```json
+{ "expression": "@definy.build-stage1", "project": "definy" }
+```
+
+を手元の `host.js` の MCP の `definy_run_io` で動かすと, `done: <stage1 の Base64>` で終わる。
+
+- `definy.stage1-code` (`quote(fn(expr$0, parts$1) => @core.compile-to-wasm(expr: $0, parts: $1))`) の `part_ids`
+  (コンパイラが参照するパーツ, 型のパーツを含む 302 個) を `get_parts` で読み, 関数の本体の呼び出し先 `core.compile-to-wasm` の
+  パーツの参照だけの式 (TS の `selfCompile` と同じ式) を `core.compile-to-wasm` でコンパイルする
+- プログラムの中の `core.compile-to-wasm` は手元のサーバー (リリースの app.wasm) のコンパイラがコンパイルしたもの。だから出力は
+  「ソースのコンパイラがソースのコンパイラをコンパイルしたもの」= TS の手順の stage3 に当たる。コンパイラが正しければ
+  どのリリースで動かしても同じバイト列になる (不動点)。2026-12-02 に 2 つのリリース (`GBYBaM1I…` と `TB8QL5hZ…`) で動かして
+  同じ 61,232 バイトになり, TS の `createStage1Compiler` でもそれが自分自身と一致し, テスト 138 件をコンパイルして通ることを確かめた
+- `wasm/stage1.wasm` (61,058 バイト) とはバイト一致しない。パーツの集め方が違うため: TS の `collectReferencedParts` は型のパーツ
+  (`core.callee`, `core.match-arm`, `core.pattern`) を含めず (299 個), 順番も LIFO。`Code` の `part_ids` は型のパーツも含み順番も違う。
+  関数の番号がずれるだけで, コンパイラとしては同じ
+- できたものは html-ui の `/stage1.wasm` (`html-ui.stage1-wasm-base64`, ブラウザでの実行) に使う。コンパイラを変えたら
+  `definy.build-stage1` の結果を `html-ui.stage1-wasm-base64` にコミットし, fly にデプロイし直す ([fly-io.md](fly-io.md))。
+  2026-12-02 の時点では `html-ui.stage1-wasm-base64` は TS で作った 61,058 バイトのまま (コンパイラは変えていないので作り直していない)
+- 手元のサーバー自身のコンパイラ (リリースの app.wasm に入っているもの) は, リリースを作るときにそのときのコンパイラでコンパイルし直す
+  ([local-server.md](local-server.md)「リリースの作り方」)。コンパイラの出力を変えたら, リリースを 2 回作る (1 回目は古いコンパイラの
+  出力をするコンパイラ, 2 回目で新しい出力のコンパイラ。TS の `--bootstrap` と同じ考え方) と, その後は `definy.build-stage1` が
+  どちらで動かしても同じになる
 
 #### 参照パーツの順序 (LIFO) とバイト一致
 
