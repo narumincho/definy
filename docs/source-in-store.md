@@ -1,5 +1,12 @@
 # 正本を seeds JSON から definy のストアへ移す
 
+> [!NOTE]
+> 2026-12-02 に `seeds/store/`, `npm run export:store`, `npm run build:seeds` を消した ([leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 3)。
+> 今の正本は公開サーバー (fly, `https://definy-html-narumincho.fly.dev`) のストアのコミット (opus5.5 の署名) で, git には置かない。
+> 編集は手元の `host.js` の MCP で `definy_commit_parts` → `definy_push` ([local-server.md](local-server.md)「今の使い方」)。
+> バックアップは手元の Mac の写し (`~/definy-backup/sync.sh`) と fly のボリュームのスナップショット。この文書は経緯として残す。
+
+
 [mcp-self-hosting.md](mcp-self-hosting.md) の 4 段目の計画 (2026-11-08)。
 今は `seeds/*.json` が definy / core / std / wasi / wasm / sample / story のパーツの正本で,
 人間やエージェントが JSON を直接書き換え, `npm run build:seeds` が開発用のシステムアカウントの鍵で署名したイベントにする。

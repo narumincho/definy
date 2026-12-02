@@ -1,5 +1,10 @@
 # TypeScript + React 19 + Void アーキテクチャと自己記述 Wasm 実行基盤
 
+> [!NOTE]
+> 2026-12-02 に TypeScript・React・Void・npm の全てをリポジトリから消した ([leave-git-github-cloudflare.md](leave-git-github-cloudflare.md) の段階 3)。
+> この文書は経緯として残す。今の構成は [local-server.md](local-server.md) (`host.js`) と [fly-io.md](fly-io.md) を見る。
+
+
 本ドキュメントでは、**TypeScript + React 19 + Void (Vite 8 / Rolldown / Oxc)** の構成にした理由、アーキテクチャ、自己記述コンパイラ (`stage1.wasm`) の実行モデル、および開発ワークフローについてまとめます。
 
 ---
